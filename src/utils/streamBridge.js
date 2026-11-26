@@ -5,11 +5,12 @@ import { syncStreamSwDebugFlag } from './appDebug';
 import { streamDebug, streamDebugError } from './streamDebug';
 import { tracePartRequest } from './streamTrace';
 import { isNoSwReloadEnabled, recordDebugEvent } from './reloadDebug';
+import { isStreamUrl } from './streamUrl';
 
 let registered = false;
 let activeClient = null;
 let registrationRef = null;
-const STREAM_SW_REV = 22;
+const STREAM_SW_REV = 26;
 /** Cap simultaneous MTProto GetFile calls during playback (trace showed p50 ~2.4s when 8 compete). */
 const STREAM_PART_MAX_CONCURRENT = 8;
 let partRequestsInflight = 0;
@@ -17,6 +18,9 @@ let streamPartSlotsInUse = 0;
 const streamPartSlotWaiters = [];
 /** Bumped on seek / range cancel so stale GetFile results are dropped and slots free for the new offset. */
 const partCancelEpochByFile = new Map();
+/** One MTProto read per (fileId, offset, limit) even if the SW opens overlapping range responses. */
+const partCoalesceJobs = new Map();
+const PART_COALESCE_CACHE_MS = 5000;
 
 function getPartCancelEpoch(fileId) {
   return partCancelEpochByFile.get(String(fileId)) || 0;
@@ -375,6 +379,11 @@ export function toggleStreamInUse(url, inUse) {
   postToController({ type: 'toggleStreamInUse', url, inUse });
 }
 
+export function setStreamPlaybackRate(url, playbackRate) {
+  if (!url || !isStreamUrl(url)) return;
+  postToController({ type: 'setStreamPlaybackRate', url, playbackRate });
+}
+
 /** Drop in-flight MTProto part reads on seek so the new offset is not starved by older requests. */
 export function cancelStreamPartsForFile(fileId, reason = 'unspecified') {
   if (fileId == null || fileId === '') return;
@@ -392,6 +401,176 @@ export function cancelStreamPartsForFile(fileId, reason = 'unspecified') {
 
 function partRequestWasCancelled(fileId, epochAtStart) {
   return getPartCancelEpoch(fileId) > epochAtStart;
+}
+
+function partCoalesceKey(payload) {
+  const { fileId, offset, limit, fromPreload } = payload;
+  return `${fileId}:${offset}:${limit}:${fromPreload ? 'p' : 'f'}`;
+}
+
+function deliverPartToPort(port, payload, transferBuffer = false) {
+  if (transferBuffer && payload?.bytes) {
+    port.postMessage(payload, [payload.bytes]);
+    return;
+  }
+  port.postMessage(payload);
+}
+
+function allWaitersCancelled(job, fileId) {
+  return job.waiters.every((w) => partRequestWasCancelled(fileId, w.cancelEpochAtStart));
+}
+
+function deliverPartFromBuffer(job, fileId, offset, limit, bytes, meta) {
+  const ms = meta.ms;
+  const queueWaitMs = meta.queueWaitMs;
+  const slotWaitMs = meta.slotWaitMs;
+  let transferUsed = false;
+  for (const waiter of job.waiters) {
+    if (partRequestWasCancelled(fileId, waiter.cancelEpochAtStart)) {
+      tracePartRequest('discarded', {
+        fileId,
+        offset,
+        limit,
+        reason: meta.discardReason || 'cancel-after-fetch',
+        priority: waiter.priority,
+      });
+      deliverPartToPort(waiter.port, { cancelled: true });
+      continue;
+    }
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const done = {
+      fileId,
+      offset,
+      limit,
+      byteLength: buffer.byteLength,
+      ms,
+      queueWaitMs,
+      slotWaitMs,
+      inflight: partRequestsInflight,
+      streamSlots: streamPartSlotsInUse,
+      workers: DOWNLOAD_WORKERS,
+      priority: waiter.priority,
+      coalesced: job.waiters.length > 1,
+      cached: !!meta.cached,
+    };
+    streamDebug('bridge', 'STREAM_REQUEST_PART OK', done);
+    tracePartRequest('done', done);
+    const canTransfer = !transferUsed;
+    deliverPartToPort(waiter.port, { bytes: buffer }, canTransfer);
+    transferUsed = transferUsed || canTransfer;
+  }
+}
+
+async function runCoalescedPartJob(job) {
+  const {
+    gram,
+    fileId,
+    size,
+    offset,
+    limit,
+    messageId,
+    chatId,
+    fromPreload,
+    priority,
+    queuedAt,
+  } = job;
+  const t0 = performance.now();
+  partRequestsInflight += 1;
+  const queueWaitMs = Math.round(t0 - queuedAt);
+  const useSlot = priority !== 'preload';
+  let slotWaitMs = 0;
+
+  try {
+    if (useSlot) {
+      const slotT0 = performance.now();
+      await acquireStreamPartSlot();
+      slotWaitMs = Math.round(performance.now() - slotT0);
+      if (slotWaitMs > 10) {
+        tracePartRequest('slot-wait', { slotWaitMs, slots: streamPartSlotsInUse });
+      }
+      if (allWaitersCancelled(job, fileId)) {
+        const payload = { cancelled: true };
+        for (const waiter of job.waiters) {
+          tracePartRequest('discarded', {
+            fileId,
+            offset,
+            limit,
+            reason: 'cancel-after-slot',
+            priority: waiter.priority,
+          });
+          deliverPartToPort(waiter.port, payload);
+        }
+        return;
+      }
+    }
+
+    const isCancelled = () => allWaitersCancelled(job, fileId);
+    let bytes;
+    try {
+      bytes = await requestMtprotoFilePart(gram, fileId, size, offset, limit, {
+        messageId,
+        chatId,
+        forStreaming: useSlot,
+        isCancelled,
+      });
+    } catch (error) {
+      if (isCancelled() || error?.code === 'PART_CANCELLED') {
+        const payload = { cancelled: true };
+        for (const waiter of job.waiters) {
+          if (!partRequestWasCancelled(fileId, waiter.cancelEpochAtStart)) {
+            tracePartRequest('discarded', {
+              fileId,
+              offset,
+              limit,
+              reason: 'cancel-during-fetch',
+              priority: waiter.priority,
+            });
+          }
+          deliverPartToPort(waiter.port, payload);
+        }
+        return;
+      }
+      throw error;
+    } finally {
+      if (useSlot) {
+        releaseStreamPartSlot();
+      }
+    }
+
+    const ms = Math.round(performance.now() - t0);
+    job.cachedBytes = bytes;
+    deliverPartFromBuffer(job, fileId, offset, limit, bytes, {
+      ms,
+      queueWaitMs,
+      slotWaitMs,
+      cached: false,
+    });
+    job.phase = 'done';
+    job.doneAt = performance.now();
+  } catch (error) {
+    streamDebugError('bridge', 'STREAM_REQUEST_PART failed', error);
+    const errMsg = { error: error.message || String(error) };
+    for (const waiter of job.waiters) {
+      tracePartRequest('error', {
+        offset,
+        limit,
+        ms: Math.round(performance.now() - t0),
+        message: error?.message,
+      });
+      deliverPartToPort(waiter.port, errMsg);
+    }
+  } finally {
+    partRequestsInflight = Math.max(0, partRequestsInflight - 1);
+    if (job.phase === 'done' && job.cachedBytes) {
+      setTimeout(() => {
+        if (partCoalesceJobs.get(job.coalesceKey) === job) {
+          partCoalesceJobs.delete(job.coalesceKey);
+        }
+      }, PART_COALESCE_CACHE_MS);
+    } else {
+      partCoalesceJobs.delete(job.coalesceKey);
+    }
+  }
 }
 
 async function handleStreamRequest(event) {
@@ -428,92 +607,47 @@ async function handleStreamRequest(event) {
     port.postMessage({ bytes: new ArrayBuffer(0) });
     return;
   }
+
+  const coalesceKey = partCoalesceKey(payload);
   const queuedAt = performance.now();
+  const waiter = { port, priority, queuedAt, cancelEpochAtStart };
+  const existing = partCoalesceJobs.get(coalesceKey);
+
+  if (existing?.phase === 'done' && existing.cachedBytes) {
+    tracePartRequest('cache-hit', { fileId, offset, limit, priority, inflight: partRequestsInflight });
+    deliverPartFromBuffer({ waiters: [waiter] }, fileId, offset, limit, existing.cachedBytes, {
+      ms: 0,
+      queueWaitMs: 0,
+      slotWaitMs: 0,
+      cached: true,
+    });
+    return;
+  }
+
+  if (existing) {
+    existing.waiters.push(waiter);
+    tracePartRequest('coalesced', { fileId, offset, limit, priority, inflight: partRequestsInflight });
+    return;
+  }
+
+  const job = {
+    coalesceKey,
+    waiters: [waiter],
+    phase: 'running',
+    gram: activeClient._gram,
+    fileId,
+    size,
+    offset,
+    limit,
+    messageId,
+    chatId,
+    fromPreload,
+    priority,
+    queuedAt,
+  };
+  partCoalesceJobs.set(coalesceKey, job);
   tracePartRequest('queued', { fileId, offset, limit, priority, inflight: partRequestsInflight });
-  const t0 = performance.now();
-  const gram = activeClient._gram;
-  (async () => {
-    partRequestsInflight += 1;
-    const queueWaitMs = Math.round(t0 - queuedAt);
-    try {
-      const useSlot = priority !== 'preload';
-      let slotWaitMs = 0;
-      if (useSlot) {
-        const slotT0 = performance.now();
-        await acquireStreamPartSlot();
-        slotWaitMs = Math.round(performance.now() - slotT0);
-        if (slotWaitMs > 10) {
-          tracePartRequest('slot-wait', { slotWaitMs, slots: streamPartSlotsInUse });
-        }
-        if (partRequestWasCancelled(fileId, cancelEpochAtStart)) {
-          tracePartRequest('discarded', { fileId, offset, limit, reason: 'cancel-after-slot', priority });
-          port.postMessage({ cancelled: true });
-          return;
-        }
-      }
-      let bytes;
-      const isCancelled = () => partRequestWasCancelled(fileId, cancelEpochAtStart);
-      try {
-        bytes = await requestMtprotoFilePart(gram, fileId, size, offset, limit, {
-          messageId,
-          chatId,
-          forStreaming: useSlot,
-          isCancelled,
-        });
-      } catch (error) {
-        if (isCancelled() || error?.code === 'PART_CANCELLED') {
-          tracePartRequest('discarded', {
-            fileId,
-            offset,
-            limit,
-            reason: 'cancel-during-fetch',
-            priority,
-          });
-          port.postMessage({ cancelled: true });
-          return;
-        }
-        throw error;
-      } finally {
-        if (useSlot) {
-          releaseStreamPartSlot();
-        }
-      }
-      if (isCancelled()) {
-        tracePartRequest('discarded', { fileId, offset, limit, reason: 'cancel-after-fetch', priority });
-        port.postMessage({ cancelled: true });
-        return;
-      }
-      const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      const ms = Math.round(performance.now() - t0);
-      const done = {
-        fileId,
-        offset,
-        limit,
-        byteLength: buffer.byteLength,
-        ms,
-        queueWaitMs,
-        slotWaitMs,
-        inflight: partRequestsInflight,
-        streamSlots: streamPartSlotsInUse,
-        workers: DOWNLOAD_WORKERS,
-        priority,
-      };
-      streamDebug('bridge', 'STREAM_REQUEST_PART OK', done);
-      tracePartRequest('done', done);
-      port.postMessage({ bytes: buffer }, [buffer]);
-    } catch (error) {
-      streamDebugError('bridge', 'STREAM_REQUEST_PART failed', error);
-      tracePartRequest('error', {
-        offset,
-        limit,
-        ms: Math.round(performance.now() - t0),
-        message: error?.message,
-      });
-      port.postMessage({ error: error.message || String(error) });
-    } finally {
-      partRequestsInflight = Math.max(0, partRequestsInflight - 1);
-    }
-  })();
+  runCoalescedPartJob(job);
 }
 
 export function setStreamBridgeClient(telegramClient) {

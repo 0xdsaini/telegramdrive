@@ -198,22 +198,25 @@ export async function requestMtprotoFilePart(client, fileId, fileSize, offset, l
   }
 
   const taskKey = `${fileId}:${offset}:${limit}`;
-  if (inFlightParts.has(taskKey)) {
-    return inFlightParts.get(taskKey);
+  const existing = inFlightParts.get(taskKey);
+  if (existing) {
+    return existing;
   }
 
   const run = (async () => {
+    let docLocal = doc;
     const t0 = performance.now();
-    const taskCount = planSliceTasks(offset, limit, fileSize || doc.size).length;
+    const taskCount = planSliceTasks(offset, limit, fileSize || docLocal.size).length;
     streamDebug('mtproto', 'upload.GetFile', {
       fileId,
       offset,
       limit,
-      dcId: doc.dcId,
+      dcId: docLocal.dcId,
       sliceTasks: taskCount,
     });
 
-    const attempt = async () => fetchPartBytes(client, doc, offset, limit, fileSize || doc.size, hint);
+    const attempt = async () =>
+      fetchPartBytes(client, docLocal, offset, limit, fileSize || docLocal.size, hint);
 
     try {
       throwIfCancelled(hint);
@@ -236,7 +239,7 @@ export async function requestMtprotoFilePart(client, fileId, fileSize, offset, l
       if (!repaired) {
         throw error;
       }
-      doc = getDocumentByFileId(fileId);
+      docLocal = getDocumentByFileId(fileId);
       const u8 = await attempt();
       streamDebug('mtproto', 'upload.GetFile OK', {
         byteLength: u8.byteLength,
@@ -248,18 +251,13 @@ export async function requestMtprotoFilePart(client, fileId, fileSize, offset, l
         repaired: true,
       });
       return u8;
+    } finally {
+      inFlightParts.delete(taskKey);
     }
   })();
 
   inFlightParts.set(taskKey, run);
-  try {
-    return await run;
-  } catch (error) {
-    streamDebugError('mtproto', 'requestMtprotoFilePart failed', error);
-    throw error;
-  } finally {
-    inFlightParts.delete(taskKey);
-  }
+  return run;
 }
 
 export async function readDocumentPart(client, doc, offset, count) {

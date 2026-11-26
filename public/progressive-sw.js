@@ -4,7 +4,7 @@
  * File bytes are fetched from the page via TDLib (downloadFile + readFilePart).
  * STREAM_SW_REV=6 — TDLib: sequential 1 MiB parts (no single 2 MiB downloadFile).
  */
-const STREAM_SW_REV = 22;
+const STREAM_SW_REV = 26;
 
 const STREAM_CHUNK_MIDDLE_LIMIT = 512 * 1024;
 const STREAM_CHUNK_UPPER_LIMIT = 1024 * 1024;
@@ -151,33 +151,35 @@ async function requestFilePartFromPage(info, alignedOffset, limit, fromPreload =
     return existing;
   }
 
+  let deferredResolve;
+  let deferredReject;
   const deferred = new Promise((resolve, reject) => {
-    const channel = new MessageChannel();
-    const timeoutMs = Math.min(300_000, 60_000 + Math.floor((limit / (512 * 1024)) * 30_000));
-    const timer = setTimeout(() => reject(new Error('STREAM_REQUEST_PART timeout')), timeoutMs);
-    channel.port1.onmessage = (event) => {
-      clearTimeout(timer);
-      if (event.data?.cancelled) {
-        reject(new Error('cancelled'));
-        return;
-      }
-      if (event.data?.error) {
-        swDebug('page-part', 'page returned error', event.data.error);
-        reject(new Error(event.data.error));
-        return;
-      }
-      const len = event.data?.bytes?.byteLength ?? 0;
-      swDebug('page-part', 'page returned bytes', { alignedOffset, limit, byteLength: len });
-      resolve(new Uint8Array(event.data.bytes));
-    };
-    swDebug('page-part', 'postMessage STREAM_REQUEST_PART', payload);
-    client.postMessage(
-      { type: 'STREAM_REQUEST_PART', payload },
-      [channel.port2]
-    );
+    deferredResolve = resolve;
+    deferredReject = reject;
   });
-
   promises[taskId] = deferred;
+
+  const channel = new MessageChannel();
+    const timeoutMs = Math.min(300_000, 60_000 + Math.floor((limit / (512 * 1024)) * 30_000));
+  const timer = setTimeout(() => deferredReject(new Error('STREAM_REQUEST_PART timeout')), timeoutMs);
+  channel.port1.onmessage = (event) => {
+    clearTimeout(timer);
+    if (event.data?.cancelled) {
+      deferredReject(new Error('cancelled'));
+      return;
+    }
+    if (event.data?.error) {
+      swDebug('page-part', 'page returned error', event.data.error);
+      deferredReject(new Error(event.data.error));
+      return;
+    }
+    const len = event.data?.bytes?.byteLength ?? 0;
+    swDebug('page-part', 'page returned bytes', { alignedOffset, limit, byteLength: len });
+    deferredResolve(new Uint8Array(event.data.bytes));
+  };
+  swDebug('page-part', 'postMessage STREAM_REQUEST_PART', payload);
+  client.postMessage({ type: 'STREAM_REQUEST_PART', payload }, [channel.port2]);
+
   deferred.finally(() => {
     if (promises[taskId] === deferred) {
       delete promises[taskId];
@@ -207,29 +209,45 @@ class Stream {
           : STREAM_CHUNK_MIDDLE_LIMIT;
     this.loadedOffsets = new Set();
     this.inUse = 0;
+    this.playbackRate = 1;
     this.destroyTimer = null;
-    /** Invalidates in-flight range workers when the user seeks or the browser aborts a range fetch. */
-    this.rangeEpoch = 0;
+    /** Bumped on user seek — invalidates all open HTTP range responses for this file. */
+    this.playbackCancelGeneration = 0;
+    this.rangeResponseSerial = 0;
+    /** Coalesce duplicate part reads from overlapping HTTP Range responses. */
+    this.partInflight = new Map();
     streams.set(this.id, this);
   }
 
-  isRangeEpochActive(epoch) {
-    return this.rangeEpoch === epoch;
+  createRangeHandle() {
+    return {
+      cancelEpochAtStart: this.playbackCancelGeneration,
+      aborted: false,
+      id: ++this.rangeResponseSerial,
+    };
   }
 
-  bumpRangeEpoch(reason) {
-    const prev = this.rangeEpoch;
-    this.rangeEpoch += 1;
-    swDebug('range', 'bumpRangeEpoch', {
+  isRangeHandleActive(handle) {
+    if (!handle) {
+      return false;
+    }
+    if (handle.aborted) {
+      return false;
+    }
+    return this.playbackCancelGeneration === handle.cancelEpochAtStart;
+  }
+
+  bumpPlaybackCancel(reason) {
+    const prev = this.playbackCancelGeneration;
+    this.playbackCancelGeneration += 1;
+    swDebug('range', 'bumpPlaybackCancel', {
       fileId: this.info.fileId,
-      epoch: this.rangeEpoch,
+      generation: this.playbackCancelGeneration,
       prev,
       reason,
       inUse: this.inUse,
     });
-    // MTProto cancel epoch is owned by the page (video seeking). Bumping it here
-    // caused new seek parts to be discarded (cancel-after-slot) right after enqueue.
-    return this.rangeEpoch;
+    return this.playbackCancelGeneration;
   }
 
   scheduleDestroy() {
@@ -255,8 +273,18 @@ class Stream {
   toggleInUse(inUse) {
     this.inUse = Math.max(0, this.inUse + (inUse ? 1 : -1));
     if (!this.inUse) {
+      this.playbackRate = 1;
       this.destroy();
     }
+  }
+
+  setPlaybackRate(rate) {
+    const r = Number(rate);
+    if (!Number.isFinite(r) || r <= 0) {
+      this.playbackRate = 1;
+      return;
+    }
+    this.playbackRate = Math.min(4, Math.max(0.25, r));
   }
 
   getChunkKey(alignedOffset, limit) {
@@ -374,7 +402,7 @@ class Stream {
     requestedBytes,
     rangeT0,
     partCount,
-    rangeEpoch,
+    rangeHandle,
   ) {
     const self = this;
     let firstChunkLogged = false;
@@ -469,18 +497,47 @@ class Stream {
           }
         };
 
-        let cursor = 0;
-        const pool = Math.min(
+        const fetchPartIndex = async (index) => {
+          if (!self.isRangeHandleActive(rangeHandle)) {
+            return false;
+          }
+          const pos = positions[index];
+          const tPart = performance.now();
+          let part;
+          try {
+            part = await self.requestFilePart(pos, limit, false);
+          } catch (err) {
+            if (!self.isRangeHandleActive(rangeHandle) || String(err?.message || err) === 'cancelled') {
+              return false;
+            }
+            throw err;
+          }
+          if (!self.isRangeHandleActive(rangeHandle)) {
+            return false;
+          }
+          slices[index] = chunkForIndex(index, part);
+          swDebug('range', 'streamPartReady', {
+            index,
+            pos,
+            partMs: Math.round(performance.now() - tPart),
+            lead: index === 0,
+          });
+          flushOrdered();
+          return true;
+        };
+
+        const workerCount = Math.min(
           self.inUse > 0 ? PLAYBACK_PART_FETCH_CONCURRENCY : RANGE_FETCH_CONCURRENCY,
-          positions.length,
+          Math.max(0, positions.length - 1),
         );
 
         const tryCloseStale = () => {
           workersDone += 1;
+          const expected = workerCount + (positions.length > 0 ? 1 : 0);
           if (
             !streamClosed
-            && workersDone >= pool
-            && !self.isRangeEpochActive(rangeEpoch)
+            && workersDone >= expected
+            && !self.isRangeHandleActive(rangeHandle)
           ) {
             streamClosed = true;
             try {
@@ -488,62 +545,56 @@ class Stream {
             } catch {
               /* consumer may have aborted */
             }
-            swDebug('range', '206 stream stale-closed', { rangeEpoch, offset });
+            swDebug('range', '206 stream stale-closed', { rangeId: rangeHandle?.id, offset });
           }
         };
 
-        const workers = Array.from({ length: pool }, () =>
-          (async () => {
-            try {
-              while (cursor < positions.length) {
-                if (!self.isRangeEpochActive(rangeEpoch)) {
-                  return;
-                }
-                const index = cursor;
-                cursor += 1;
-                const pos = positions[index];
-                const tPart = performance.now();
-                let part;
+        let cursor = 1;
+        const runPipeline = async () => {
+          try {
+            if (positions.length > 0) {
+              await fetchPartIndex(0);
+            }
+            const workers = Array.from({ length: workerCount }, () =>
+              (async () => {
                 try {
-                  part = await self.requestFilePart(pos, limit, false);
-                } catch (err) {
-                  if (!self.isRangeEpochActive(rangeEpoch) || String(err?.message || err) === 'cancelled') {
-                    return;
+                  while (cursor < positions.length) {
+                    const index = cursor;
+                    cursor += 1;
+                    await fetchPartIndex(index);
                   }
-                  throw err;
+                } finally {
+                  tryCloseStale();
                 }
-                if (!self.isRangeEpochActive(rangeEpoch)) {
-                  return;
-                }
-                slices[index] = chunkForIndex(index, part);
-                swDebug('range', 'streamPartReady', {
-                  index,
-                  pos,
-                  partMs: Math.round(performance.now() - tPart),
-                });
-                flushOrdered();
-              }
-            } finally {
+              })(),
+            );
+            await Promise.all(workers);
+          } catch (err) {
+            if (!self.isRangeHandleActive(rangeHandle) || String(err?.message || err) === 'cancelled') {
+              tryCloseStale();
+              return;
+            }
+            swDebug('range', '206 stream error', String(err));
+            if (!streamClosed) {
+              streamClosed = true;
+              controller.error(err);
+            }
+          } finally {
+            if (positions.length > 0) {
               tryCloseStale();
             }
-          })(),
-        );
+          }
+        };
 
-        Promise.all(workers).catch((err) => {
-          if (!self.isRangeEpochActive(rangeEpoch) || String(err?.message || err) === 'cancelled') {
-            tryCloseStale();
-            return;
-          }
-          swDebug('range', '206 stream error', String(err));
-          if (!streamClosed) {
-            streamClosed = true;
-            controller.error(err);
-          }
-        });
+        runPipeline();
       },
       cancel(reason) {
-        swDebug('range', 'ReadableStream cancel', { reason, fileId: self.info.fileId });
-        self.bumpRangeEpoch('stream-cancel');
+        swDebug('range', 'ReadableStream cancel', {
+          reason,
+          fileId: self.info.fileId,
+          rangeId: rangeHandle?.id,
+        });
+        rangeHandle.aborted = true;
       },
     });
 
@@ -555,38 +606,54 @@ class Stream {
   }
 
   async requestFilePart(alignedOffset, limit, fromPreload = false) {
-    const cached = await this.requestFilePartFromCache(alignedOffset, limit);
-    if (cached) {
-      return cached;
+    const partKey = `${alignedOffset}:${limit}:${fromPreload ? 'p' : 'f'}`;
+    const inflight = this.partInflight.get(partKey);
+    if (inflight) {
+      return inflight;
     }
 
-    if (this.usesTdlib() && fromPreload) {
-      return new Uint8Array(0);
-    }
+    const run = (async () => {
+      const cached = await this.requestFilePartFromCache(alignedOffset, limit);
+      if (cached) {
+        return cached;
+      }
 
-    if (this.loadedOffsets.has(alignedOffset) && fromPreload) {
-      return new Uint8Array(0);
-    }
-    if (!fromPreload) {
-      this.loadedOffsets.delete(alignedOffset);
-    }
-    this.loadedOffsets.add(alignedOffset);
+      if (this.usesTdlib() && fromPreload) {
+        return new Uint8Array(0);
+      }
 
-    const payloadLimit = limit;
-    const bytesPromise = requestFilePartFromPage(
-      this.info,
-      alignedOffset,
-      payloadLimit,
-      fromPreload,
-      this.preferredClientId
-    );
-    this.saveChunkToCache(bytesPromise, alignedOffset, limit);
+      if (this.loadedOffsets.has(alignedOffset) && fromPreload) {
+        return new Uint8Array(0);
+      }
+      if (!fromPreload) {
+        this.loadedOffsets.delete(alignedOffset);
+      }
+      this.loadedOffsets.add(alignedOffset);
 
-    if (!fromPreload && this.inUse <= 0 && this.preloadSize() > 0) {
-      this.preloadChunks(alignedOffset, this.preloadSize());
+      const bytesPromise = requestFilePartFromPage(
+        this.info,
+        alignedOffset,
+        limit,
+        fromPreload,
+        this.preferredClientId
+      );
+      this.saveChunkToCache(bytesPromise, alignedOffset, limit);
+
+      if (!fromPreload && this.inUse <= 0 && this.preloadSize() > 0) {
+        this.preloadChunks(alignedOffset, this.preloadSize());
+      }
+
+      return bytesPromise;
+    })();
+
+    this.partInflight.set(partKey, run);
+    try {
+      return await run;
+    } finally {
+      if (this.partInflight.get(partKey) === run) {
+        this.partInflight.delete(partKey);
+      }
     }
-
-    return bytesPromise;
   }
 
   preloadChunk(offset) {
@@ -614,25 +681,34 @@ class Stream {
 
   playbackRangeBytes() {
     const size = Number(this.info.size) || 0;
-    if (this.inUse > 0 && size > 100 * 1024 * 1024) {
-      return PLAYBACK_RANGE_BYTES_LARGE;
-    }
+    let span = this.limitPart;
     if (this.inUse > 0) {
-      return PLAYBACK_RANGE_BYTES;
+      span =
+        size > 100 * 1024 * 1024 ? PLAYBACK_RANGE_BYTES_LARGE : PLAYBACK_RANGE_BYTES;
+      const rate = Math.max(1, this.playbackRate || 1);
+      if (rate > 1) {
+        span = Math.min(
+          size > 0 ? size : span * rate,
+          Math.ceil(span * rate),
+        );
+      }
     }
-    return this.limitPart;
+    return span;
   }
 
   async requestRange(range, clientSignal) {
     this.scheduleDestroy();
-    const rangeEpoch = this.bumpRangeEpoch('new-range');
+    const rangeHandle = this.createRangeHandle();
     if (clientSignal) {
       clientSignal.addEventListener(
         'abort',
         () => {
-          if (this.isRangeEpochActive(rangeEpoch)) {
-            this.bumpRangeEpoch('fetch-aborted');
-          }
+          rangeHandle.aborted = true;
+          swDebug('range', 'fetch-aborted', {
+            fileId: this.info.fileId,
+            rangeId: rangeHandle.id,
+            range,
+          });
         },
         { once: true },
       );
@@ -710,12 +786,12 @@ class Stream {
         requestedBytes,
         rangeT0,
         partCount,
-        rangeEpoch,
+        rangeHandle,
       );
     }
 
     let ab = await this.requestFilePart(alignedOffset, limit, false);
-    if (!this.isRangeEpochActive(rangeEpoch)) {
+    if (!this.isRangeHandleActive(rangeHandle)) {
       return new Response(new Uint8Array(0), { status: 499, statusText: 'Client Closed Request' });
     }
     if (offset !== alignedOffset || responseEnd !== alignedOffset + limit - 1) {
@@ -811,14 +887,31 @@ function onStreamFetch(event, params) {
   );
 }
 
-function toggleStreamInUse({ url, inUse }) {
+function parseInfoFromStreamUrl(url) {
   const needle = '/stream/';
   const index = url.indexOf(needle);
-  if (index === -1) return;
+  if (index === -1) return null;
   const params = url.slice(index + needle.length).split('?')[0];
-  const info = parseInfo(params);
+  return parseInfo(params);
+}
+
+function toggleStreamInUse({ url, inUse }) {
+  const info = parseInfoFromStreamUrl(url);
+  if (!info) return;
   const stream = inUse ? Stream.get(info) : Stream.getExisting(info);
   stream?.toggleInUse(inUse);
+}
+
+function setStreamPlaybackRate({ url, playbackRate }) {
+  const info = parseInfoFromStreamUrl(url);
+  if (!info) return;
+  const stream = Stream.getExisting(info) || Stream.get(info);
+  stream?.setPlaybackRate(playbackRate);
+  swDebug('range', 'setPlaybackRate', {
+    fileId: stream?.info?.fileId,
+    playbackRate: stream?.playbackRate,
+    inUse: stream?.inUse,
+  });
 }
 
 self.addEventListener('message', (event) => {
@@ -844,12 +937,15 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'toggleStreamInUse') {
     toggleStreamInUse(event.data);
   }
+  if (event.data?.type === 'setStreamPlaybackRate') {
+    setStreamPlaybackRate(event.data);
+  }
   if (event.data?.type === 'STREAM_CANCEL_PARTS') {
     const fileId = event.data.fileId;
     if (fileId != null) {
       for (const stream of streams.values()) {
         if (String(stream.info.fileId) === String(fileId)) {
-          stream.bumpRangeEpoch('stream-cancel-parts');
+          stream.bumpPlaybackCancel('stream-cancel-parts');
         }
       }
     }

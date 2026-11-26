@@ -9,7 +9,11 @@ import {
   FaCompress,
   FaCog,
 } from 'react-icons/fa';
-import { cancelStreamPartsForFile, toggleStreamInUse } from '../../utils/streamBridge';
+import {
+  cancelStreamPartsForFile,
+  setStreamPlaybackRate,
+  toggleStreamInUse,
+} from '../../utils/streamBridge';
 import { isStreamUrl, parseStreamUrlInfo } from '../../utils/streamUrl';
 import { streamDebug, streamDebugError } from '../../utils/streamDebug';
 import { beginSeekTrace, noteSeekTrace } from '../../utils/streamTrace';
@@ -99,6 +103,8 @@ const VideoPlayerModal = ({ open, title, streamUrl, onClose, preparePlayback }) 
   const touchSessionRef = useRef({ controlsVisible: true, width: 0 });
   const centerFlashTimerRef = useRef(null);
   const seekStackRef = useRef({ side: null, burst: 0, steps: 0 });
+  const seekCancelTimerRef = useRef(null);
+  const SEEK_CANCEL_DEBOUNCE_MS = 80;
   const transportLockRef = useRef(0);
 
   useEffect(() => {
@@ -513,10 +519,13 @@ const VideoPlayerModal = ({ open, title, streamUrl, onClose, preparePlayback }) 
       if (!video) return;
       video.playbackRate = rate;
       setPlaybackRate(rate);
+      if (streamUrl && isStreamUrl(streamUrl)) {
+        setStreamPlaybackRate(streamUrl, rate);
+      }
       setShowSettings(false);
       bumpControlsVisible();
     },
-    [bumpControlsVisible]
+    [bumpControlsVisible, streamUrl]
   );
 
   const adjustPlaybackRate = useCallback(
@@ -734,7 +743,14 @@ const VideoPlayerModal = ({ open, title, streamUrl, onClose, preparePlayback }) 
         if (name === 'seeking' && isStreamUrl(streamUrl)) {
           const streamInfo = parseStreamUrlInfo(streamUrl);
           if (streamInfo?.fileId != null) {
-            cancelStreamPartsForFile(streamInfo.fileId, 'video-seeking');
+            const fileId = streamInfo.fileId;
+            if (seekCancelTimerRef.current) {
+              clearTimeout(seekCancelTimerRef.current);
+            }
+            seekCancelTimerRef.current = setTimeout(() => {
+              seekCancelTimerRef.current = null;
+              cancelStreamPartsForFile(fileId, 'video-seeking');
+            }, SEEK_CANCEL_DEBOUNCE_MS);
           }
           const ahead = getBufferSegments(video).find((seg) => seg.end > video.currentTime);
           beginSeekTrace(video.currentTime, {
@@ -816,6 +832,7 @@ const VideoPlayerModal = ({ open, title, streamUrl, onClose, preparePlayback }) 
       previousSrc = url;
       if (url && isStreamUrl(url)) {
         toggleStreamInUse(url, true);
+        setStreamPlaybackRate(url, video.playbackRate || 1);
       }
       setLastVideoError('');
       video.src = url;
@@ -853,6 +870,10 @@ const VideoPlayerModal = ({ open, title, streamUrl, onClose, preparePlayback }) 
 
     return () => {
       cancelled = true;
+      if (seekCancelTimerRef.current) {
+        clearTimeout(seekCancelTimerRef.current);
+        seekCancelTimerRef.current = null;
+      }
       setIsPreparing(false);
       handlers.forEach(([name, fn]) => video.removeEventListener(name, fn));
       video.removeEventListener('timeupdate', onTimeUpdate);
