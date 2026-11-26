@@ -9,9 +9,9 @@ import { isNoSwReloadEnabled, recordDebugEvent } from './reloadDebug';
 let registered = false;
 let activeClient = null;
 let registrationRef = null;
-const STREAM_SW_REV = 21;
+const STREAM_SW_REV = 22;
 /** Cap simultaneous MTProto GetFile calls during playback (trace showed p50 ~2.4s when 8 compete). */
-const STREAM_PART_MAX_CONCURRENT = 6;
+const STREAM_PART_MAX_CONCURRENT = 8;
 let partRequestsInflight = 0;
 let streamPartSlotsInUse = 0;
 const streamPartSlotWaiters = [];
@@ -452,18 +452,33 @@ async function handleStreamRequest(event) {
         }
       }
       let bytes;
+      const isCancelled = () => partRequestWasCancelled(fileId, cancelEpochAtStart);
       try {
         bytes = await requestMtprotoFilePart(gram, fileId, size, offset, limit, {
           messageId,
           chatId,
           forStreaming: useSlot,
+          isCancelled,
         });
+      } catch (error) {
+        if (isCancelled() || error?.code === 'PART_CANCELLED') {
+          tracePartRequest('discarded', {
+            fileId,
+            offset,
+            limit,
+            reason: 'cancel-during-fetch',
+            priority,
+          });
+          port.postMessage({ cancelled: true });
+          return;
+        }
+        throw error;
       } finally {
         if (useSlot) {
           releaseStreamPartSlot();
         }
       }
-      if (partRequestWasCancelled(fileId, cancelEpochAtStart)) {
+      if (isCancelled()) {
         tracePartRequest('discarded', { fileId, offset, limit, reason: 'cancel-after-fetch', priority });
         port.postMessage({ cancelled: true });
         return;
@@ -626,10 +641,7 @@ async function ensureStreamBridgeRegistered() {
       }
       if (event.data?.type === 'STREAM_CANCEL_PARTS') {
         const cancelId = event.data.fileId;
-        streamDebug('bridge', 'STREAM_CANCEL_PARTS', { fileId: cancelId });
-        if (cancelId != null && cancelId !== '') {
-          bumpPartCancelEpoch(cancelId);
-        }
+        streamDebug('bridge', 'STREAM_CANCEL_PARTS from SW (mtproto dedup only)', { fileId: cancelId });
         cancelMtprotoFilePartRequests(cancelId);
       }
       if (event.data?.type === 'STREAM_DEBUG_RELAY') {

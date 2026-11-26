@@ -11,6 +11,16 @@ import { runWithWorkerPool } from './downloadConcurrency';
 
 const inFlightParts = new Map();
 
+export const PART_CANCELLED = 'PART_CANCELLED';
+
+function throwIfCancelled(hint) {
+  if (hint?.isCancelled?.()) {
+    const err = new Error('part request cancelled');
+    err.code = PART_CANCELLED;
+    throw err;
+  }
+}
+
 function isLimitInvalidError(error) {
   const msg = error?.errorMessage || error?.message || String(error);
   return /LIMIT_INVALID/i.test(msg);
@@ -136,7 +146,8 @@ async function fetchSliceBytes(client, doc, pos, sliceLen, size) {
   return out;
 }
 
-async function fetchPartBytes(client, doc, offset, limit, fileSize = doc.size) {
+async function fetchPartBytes(client, doc, offset, limit, fileSize = doc.size, hint = {}) {
+  throwIfCancelled(hint);
   const size = Number(fileSize || doc.size || 0);
   const remainingTotal = size ? Math.max(0, size - offset) : limit;
   if (remainingTotal <= 0 && size) {
@@ -146,9 +157,10 @@ async function fetchPartBytes(client, doc, offset, limit, fileSize = doc.size) {
   const want = Math.min(limit, remainingTotal || limit);
   const tasks = planSliceTasks(offset, want, size);
 
-  const slices = await runWithWorkerPool(tasks, async ({ pos, sliceLen }) =>
-    fetchSliceBytes(client, doc, pos, sliceLen, size)
-  );
+  const slices = await runWithWorkerPool(tasks, async ({ pos, sliceLen }) => {
+    throwIfCancelled(hint);
+    return fetchSliceBytes(client, doc, pos, sliceLen, size);
+  });
 
   if (!slices.length) {
     throw new Error('upload.GetFile returned no data for range');
@@ -201,9 +213,10 @@ export async function requestMtprotoFilePart(client, fileId, fileSize, offset, l
       sliceTasks: taskCount,
     });
 
-    const attempt = async () => fetchPartBytes(client, doc, offset, limit, fileSize || doc.size);
+    const attempt = async () => fetchPartBytes(client, doc, offset, limit, fileSize || doc.size, hint);
 
     try {
+      throwIfCancelled(hint);
       const u8 = await attempt();
       streamDebug('mtproto', 'upload.GetFile OK', {
         byteLength: u8.byteLength,
