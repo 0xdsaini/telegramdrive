@@ -4,7 +4,7 @@
  * File bytes are fetched from the page via TDLib (downloadFile + readFilePart).
  * STREAM_SW_REV=6 — TDLib: sequential 1 MiB parts (no single 2 MiB downloadFile).
  */
-const STREAM_SW_REV = 20;
+const STREAM_SW_REV = 21;
 
 const STREAM_CHUNK_MIDDLE_LIMIT = 512 * 1024;
 const STREAM_CHUNK_UPPER_LIMIT = 1024 * 1024;
@@ -13,10 +13,10 @@ const PRELOAD_SIZE = 20 * 1024 * 1024;
 /** Cap parallel part fetches for a single HTTP Range response (high-bitrate players request multi-MiB ranges). */
 const RANGE_FETCH_CONCURRENCY = 8;
 /** Must match page bridge STREAM_PART_MAX_CONCURRENT — avoids slot-wait piling on top of part latency. */
-const PLAYBACK_PART_FETCH_CONCURRENCY = 6;
+const PLAYBACK_PART_FETCH_CONCURRENCY = 8;
 /** Open-ended `bytes=N-` responses while the video element is actively reading (fewer round-trips after seek). */
 const PLAYBACK_RANGE_BYTES = 2 * 1024 * 1024;
-const PLAYBACK_RANGE_BYTES_LARGE = 4 * 1024 * 1024;
+const PLAYBACK_RANGE_BYTES_LARGE = 2 * 1024 * 1024;
 const PRELOAD_SIZE_TDLIB = 0;
 const CACHE_NAME = 'cachedStreamChunks-v1';
 const CACHE_URL_PREFIX = 'https://stream-cache.local/';
