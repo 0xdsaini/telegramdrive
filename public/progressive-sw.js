@@ -4,7 +4,7 @@
  * File bytes are fetched from the page via TDLib (downloadFile + readFilePart).
  * STREAM_SW_REV=6 — TDLib: sequential 1 MiB parts (no single 2 MiB downloadFile).
  */
-const STREAM_SW_REV = 26;
+const STREAM_SW_REV = 27;
 
 const STREAM_CHUNK_MIDDLE_LIMIT = 512 * 1024;
 const STREAM_CHUNK_UPPER_LIMIT = 1024 * 1024;
@@ -14,9 +14,14 @@ const PRELOAD_SIZE = 20 * 1024 * 1024;
 const RANGE_FETCH_CONCURRENCY = 8;
 /** Must match page bridge STREAM_PART_MAX_CONCURRENT — avoids slot-wait piling on top of part latency. */
 const PLAYBACK_PART_FETCH_CONCURRENCY = 8;
-/** Open-ended `bytes=N-` responses while the video element is actively reading (fewer round-trips after seek). */
-const PLAYBACK_RANGE_BYTES = 2 * 1024 * 1024;
-const PLAYBACK_RANGE_BYTES_LARGE = 4 * 1024 * 1024;
+/** Open-ended `bytes=N-` per Range while playing (larger = fewer buffer dry-outs before next browser fetch). */
+const PLAYBACK_RANGE_BYTES = 8 * 1024 * 1024;
+const PLAYBACK_RANGE_BYTES_LARGE = 16 * 1024 * 1024;
+/** Max single Range body during playback (high-bitrate HQ). */
+const PLAYBACK_RANGE_BYTES_CAP = 24 * 1024 * 1024;
+/** Background chunk warming immediately after each playback Range (fills SW/cache ahead of playhead). */
+const PLAYBACK_READAHEAD_BYTES = 12 * 1024 * 1024;
+const PLAYBACK_READAHEAD_MAX_PARTS = 10;
 const PRELOAD_SIZE_TDLIB = 0;
 const CACHE_NAME = 'cachedStreamChunks-v1';
 const CACHE_URL_PREFIX = 'https://stream-cache.local/';
@@ -116,7 +121,14 @@ function pickPageClient(clients, preferredClientId) {
   return clients.find((c) => c.focused) ?? clients[clients.length - 1];
 }
 
-async function requestFilePartFromPage(info, alignedOffset, limit, fromPreload = false, preferredClientId) {
+async function requestFilePartFromPage(
+  info,
+  alignedOffset,
+  limit,
+  fromPreload = false,
+  preferredClientId,
+  priorityOverride,
+) {
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   swDebug('page-part', 'clients', {
     count: clients.length,
@@ -129,6 +141,7 @@ async function requestFilePartFromPage(info, alignedOffset, limit, fromPreload =
     throw new Error('No active window client for streaming');
   }
 
+  const priority = priorityOverride || (fromPreload ? 'preload' : 'foreground');
   const payload = {
     fileId: info.fileId,
     size: info.size,
@@ -136,8 +149,8 @@ async function requestFilePartFromPage(info, alignedOffset, limit, fromPreload =
     limit,
     messageId: info.messageId,
     chatId: info.chatId,
-    fromPreload: !!fromPreload,
-    priority: fromPreload ? 'preload' : 'foreground',
+    fromPreload: !!fromPreload || priority === 'readahead',
+    priority,
   };
   const taskId = JSON.stringify(payload);
 
@@ -686,14 +699,67 @@ class Stream {
       span =
         size > 100 * 1024 * 1024 ? PLAYBACK_RANGE_BYTES_LARGE : PLAYBACK_RANGE_BYTES;
       const rate = Math.max(1, this.playbackRate || 1);
-      if (rate > 1) {
-        span = Math.min(
-          size > 0 ? size : span * rate,
-          Math.ceil(span * rate),
-        );
+      span = Math.ceil(span * rate * 1.25);
+      span = Math.min(span, PLAYBACK_RANGE_BYTES_CAP);
+      if (size > 0) {
+        span = Math.min(span, size);
       }
     }
     return span;
+  }
+
+  playbackReadaheadBytes() {
+    const size = Number(this.info.size) || 0;
+    let bytes = PLAYBACK_READAHEAD_BYTES;
+    const rate = Math.max(1, this.playbackRate || 1);
+    bytes = Math.ceil(bytes * rate);
+    if (size > 100 * 1024 * 1024) {
+      bytes = Math.ceil(bytes * 1.25);
+    }
+    if (size > 0) {
+      bytes = Math.min(bytes, size);
+    }
+    return bytes;
+  }
+
+  /** Warm SW/cache beyond the current 206 body so the next browser Range is often instant. */
+  schedulePlaybackReadahead(fromByteOffset) {
+    if (this.inUse <= 0) {
+      return;
+    }
+    const size = Number(this.info.size) || 0;
+    if (size && fromByteOffset >= size) {
+      return;
+    }
+    const ahead = this.playbackReadaheadBytes();
+    let offset = alignOffset(fromByteOffset, this.limitPart);
+    const end = size ? Math.min(offset + ahead, size) : offset + ahead;
+    let scheduled = 0;
+    swDebug('range', 'schedulePlaybackReadahead', {
+      fileId: this.info.fileId,
+      fromByteOffset,
+      offset,
+      end,
+      ahead,
+    });
+    for (; offset < end && scheduled < PLAYBACK_READAHEAD_MAX_PARTS; offset += this.limitPart) {
+      if (this.loadedOffsets.has(offset)) {
+        continue;
+      }
+      scheduled += 1;
+      const limit = this.limitPart;
+      this.loadedOffsets.add(offset);
+      const bytesPromise = requestFilePartFromPage(
+        this.info,
+        offset,
+        limit,
+        true,
+        this.preferredClientId,
+        'readahead',
+      );
+      this.saveChunkToCache(bytesPromise, offset, limit);
+      bytesPromise.catch(() => {});
+    }
   }
 
   async requestRange(range, clientSignal) {
@@ -755,6 +821,9 @@ class Stream {
     }
 
     const responseEnd = end;
+    if (this.inUse > 0) {
+      this.schedulePlaybackReadahead(responseEnd + 1);
+    }
     const spanCoversRequest =
       offset >= alignedOffset && responseEnd <= alignedOffset + limit - 1;
     const needsSpan = !spanCoversRequest;

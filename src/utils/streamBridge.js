@@ -10,7 +10,7 @@ import { isStreamUrl } from './streamUrl';
 let registered = false;
 let activeClient = null;
 let registrationRef = null;
-const STREAM_SW_REV = 26;
+const STREAM_SW_REV = 27;
 /** Cap simultaneous MTProto GetFile calls during playback (trace showed p50 ~2.4s when 8 compete). */
 const STREAM_PART_MAX_CONCURRENT = 8;
 let partRequestsInflight = 0;
@@ -404,8 +404,8 @@ function partRequestWasCancelled(fileId, epochAtStart) {
 }
 
 function partCoalesceKey(payload) {
-  const { fileId, offset, limit, fromPreload } = payload;
-  return `${fileId}:${offset}:${limit}:${fromPreload ? 'p' : 'f'}`;
+  const { fileId, offset, limit } = payload;
+  return `${fileId}:${offset}:${limit}`;
 }
 
 function deliverPartToPort(port, payload, transferBuffer = false) {
@@ -477,7 +477,7 @@ async function runCoalescedPartJob(job) {
   const t0 = performance.now();
   partRequestsInflight += 1;
   const queueWaitMs = Math.round(t0 - queuedAt);
-  const useSlot = priority !== 'preload';
+  const useSlot = priority === 'foreground';
   let slotWaitMs = 0;
 
   try {
@@ -595,7 +595,7 @@ async function handleStreamRequest(event) {
 
   const { fileId, size, offset, limit, messageId, chatId, fromPreload, priority } = payload;
   const cancelEpochAtStart = getPartCancelEpoch(fileId);
-  if (fromPreload && (playbackModalOpen || partRequestsInflight > 0)) {
+  if (priority === 'preload' && (playbackModalOpen || partRequestsInflight > 0)) {
     streamDebug('bridge', 'STREAM_REQUEST_PART skipped (preload vs playback)', {
       offset,
       limit,
