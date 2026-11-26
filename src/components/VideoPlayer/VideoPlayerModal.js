@@ -9,8 +9,8 @@ import {
   FaCompress,
   FaCog,
 } from 'react-icons/fa';
-import { toggleStreamInUse } from '../../utils/streamBridge';
-import { isStreamUrl } from '../../utils/streamUrl';
+import { cancelStreamPartsForFile, toggleStreamInUse } from '../../utils/streamBridge';
+import { isStreamUrl, parseStreamUrlInfo } from '../../utils/streamUrl';
 import { streamDebug, streamDebugError } from '../../utils/streamDebug';
 import { beginSeekTrace, noteSeekTrace } from '../../utils/streamTrace';
 import {
@@ -732,6 +732,10 @@ const VideoPlayerModal = ({ open, title, streamUrl, onClose, preparePlayback }) 
       const fn = () => {
         logVideoState(name);
         if (name === 'seeking' && isStreamUrl(streamUrl)) {
+          const streamInfo = parseStreamUrlInfo(streamUrl);
+          if (streamInfo?.fileId != null) {
+            cancelStreamPartsForFile(streamInfo.fileId, 'video-seeking');
+          }
           const ahead = getBufferSegments(video).find((seg) => seg.end > video.currentTime);
           beginSeekTrace(video.currentTime, {
             bufferAheadSec: ahead ? ahead.end - video.currentTime : 0,

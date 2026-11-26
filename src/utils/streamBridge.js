@@ -9,12 +9,23 @@ import { isNoSwReloadEnabled, recordDebugEvent } from './reloadDebug';
 let registered = false;
 let activeClient = null;
 let registrationRef = null;
-const STREAM_SW_REV = 20;
+const STREAM_SW_REV = 21;
 /** Cap simultaneous MTProto GetFile calls during playback (trace showed p50 ~2.4s when 8 compete). */
 const STREAM_PART_MAX_CONCURRENT = 6;
 let partRequestsInflight = 0;
 let streamPartSlotsInUse = 0;
 const streamPartSlotWaiters = [];
+/** Bumped on seek / range cancel so stale GetFile results are dropped and slots free for the new offset. */
+const partCancelEpochByFile = new Map();
+
+function getPartCancelEpoch(fileId) {
+  return partCancelEpochByFile.get(String(fileId)) || 0;
+}
+
+function bumpPartCancelEpoch(fileId) {
+  const id = String(fileId);
+  partCancelEpochByFile.set(id, getPartCancelEpoch(id) + 1);
+}
 
 async function acquireStreamPartSlot() {
   if (streamPartSlotsInUse < STREAM_PART_MAX_CONCURRENT) {
@@ -374,8 +385,13 @@ export function cancelStreamPartsForFile(fileId, reason = 'unspecified') {
     reason,
   });
   tracePartRequest('cancel', { fileId: id, reason, inflight: partRequestsInflight });
+  bumpPartCancelEpoch(id);
   postToController({ type: 'STREAM_CANCEL_PARTS', fileId: id });
   cancelMtprotoFilePartRequests(id);
+}
+
+function partRequestWasCancelled(fileId, epochAtStart) {
+  return getPartCancelEpoch(fileId) > epochAtStart;
 }
 
 async function handleStreamRequest(event) {
@@ -399,6 +415,7 @@ async function handleStreamRequest(event) {
   }
 
   const { fileId, size, offset, limit, messageId, chatId, fromPreload, priority } = payload;
+  const cancelEpochAtStart = getPartCancelEpoch(fileId);
   if (fromPreload && (playbackModalOpen || partRequestsInflight > 0)) {
     streamDebug('bridge', 'STREAM_REQUEST_PART skipped (preload vs playback)', {
       offset,
@@ -428,6 +445,11 @@ async function handleStreamRequest(event) {
         if (slotWaitMs > 10) {
           tracePartRequest('slot-wait', { slotWaitMs, slots: streamPartSlotsInUse });
         }
+        if (partRequestWasCancelled(fileId, cancelEpochAtStart)) {
+          tracePartRequest('discarded', { fileId, offset, limit, reason: 'cancel-after-slot', priority });
+          port.postMessage({ cancelled: true });
+          return;
+        }
       }
       let bytes;
       try {
@@ -440,6 +462,11 @@ async function handleStreamRequest(event) {
         if (useSlot) {
           releaseStreamPartSlot();
         }
+      }
+      if (partRequestWasCancelled(fileId, cancelEpochAtStart)) {
+        tracePartRequest('discarded', { fileId, offset, limit, reason: 'cancel-after-fetch', priority });
+        port.postMessage({ cancelled: true });
+        return;
       }
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       const ms = Math.round(performance.now() - t0);
@@ -598,8 +625,12 @@ async function ensureStreamBridgeRegistered() {
         handleStreamRequest(event);
       }
       if (event.data?.type === 'STREAM_CANCEL_PARTS') {
-        streamDebug('bridge', 'STREAM_CANCEL_PARTS', { fileId: event.data.fileId });
-        cancelMtprotoFilePartRequests(event.data.fileId);
+        const cancelId = event.data.fileId;
+        streamDebug('bridge', 'STREAM_CANCEL_PARTS', { fileId: cancelId });
+        if (cancelId != null && cancelId !== '') {
+          bumpPartCancelEpoch(cancelId);
+        }
+        cancelMtprotoFilePartRequests(cancelId);
       }
       if (event.data?.type === 'STREAM_DEBUG_RELAY') {
         streamDebug(`sw:${event.data.stage}`, event.data.msg, event.data.extra);
