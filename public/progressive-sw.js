@@ -4,7 +4,7 @@
  * File bytes are fetched from the page via TDLib (downloadFile + readFilePart).
  * STREAM_SW_REV=6 — TDLib: sequential 1 MiB parts (no single 2 MiB downloadFile).
  */
-const STREAM_SW_REV = 19;
+const STREAM_SW_REV = 20;
 
 const STREAM_CHUNK_MIDDLE_LIMIT = 512 * 1024;
 const STREAM_CHUNK_UPPER_LIMIT = 1024 * 1024;
@@ -12,6 +12,8 @@ const SMALLEST_CHUNK_LIMIT = 4 * 1024;
 const PRELOAD_SIZE = 20 * 1024 * 1024;
 /** Cap parallel part fetches for a single HTTP Range response (high-bitrate players request multi-MiB ranges). */
 const RANGE_FETCH_CONCURRENCY = 8;
+/** Must match page bridge STREAM_PART_MAX_CONCURRENT — avoids slot-wait piling on top of part latency. */
+const PLAYBACK_PART_FETCH_CONCURRENCY = 6;
 /** Open-ended `bytes=N-` responses while the video element is actively reading (fewer round-trips after seek). */
 const PLAYBACK_RANGE_BYTES = 2 * 1024 * 1024;
 const PLAYBACK_RANGE_BYTES_LARGE = 4 * 1024 * 1024;
@@ -308,7 +310,7 @@ class Stream {
     const parts = new Array(positions.length);
     let cursor = 0;
     const pool = Math.min(
-      this.inUse > 0 ? RANGE_FETCH_CONCURRENCY + 4 : RANGE_FETCH_CONCURRENCY,
+      this.inUse > 0 ? PLAYBACK_PART_FETCH_CONCURRENCY : RANGE_FETCH_CONCURRENCY,
       positions.length,
     );
 
@@ -434,7 +436,7 @@ class Stream {
 
         let cursor = 0;
         const pool = Math.min(
-          self.inUse > 0 ? RANGE_FETCH_CONCURRENCY + 2 : RANGE_FETCH_CONCURRENCY,
+          self.inUse > 0 ? PLAYBACK_PART_FETCH_CONCURRENCY : RANGE_FETCH_CONCURRENCY,
           positions.length,
         );
 

@@ -9,7 +9,7 @@ import { isNoSwReloadEnabled, recordDebugEvent } from './reloadDebug';
 let registered = false;
 let activeClient = null;
 let registrationRef = null;
-const STREAM_SW_REV = 19;
+const STREAM_SW_REV = 20;
 /** Cap simultaneous MTProto GetFile calls during playback (trace showed p50 ~2.4s when 8 compete). */
 const STREAM_PART_MAX_CONCURRENT = 6;
 let partRequestsInflight = 0;
