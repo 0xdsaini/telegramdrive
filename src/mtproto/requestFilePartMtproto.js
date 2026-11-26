@@ -191,12 +191,29 @@ export async function requestMtprotoFilePart(client, fileId, fileSize, offset, l
   }
 
   const run = (async () => {
-    streamDebug('mtproto', 'upload.GetFile', { fileId, offset, limit, dcId: doc.dcId });
+    const t0 = performance.now();
+    const taskCount = planSliceTasks(offset, limit, fileSize || doc.size).length;
+    streamDebug('mtproto', 'upload.GetFile', {
+      fileId,
+      offset,
+      limit,
+      dcId: doc.dcId,
+      sliceTasks: taskCount,
+    });
 
     const attempt = async () => fetchPartBytes(client, doc, offset, limit, fileSize || doc.size);
 
     try {
-      return await attempt();
+      const u8 = await attempt();
+      streamDebug('mtproto', 'upload.GetFile OK', {
+        byteLength: u8.byteLength,
+        fileId,
+        offset,
+        limit,
+        ms: Math.round(performance.now() - t0),
+        sliceTasks: taskCount,
+      });
+      return u8;
     } catch (error) {
       if (!isFileReferenceError(error)) {
         throw error;
@@ -207,15 +224,23 @@ export async function requestMtprotoFilePart(client, fileId, fileSize, offset, l
         throw error;
       }
       doc = getDocumentByFileId(fileId);
-      return attempt();
+      const u8 = await attempt();
+      streamDebug('mtproto', 'upload.GetFile OK', {
+        byteLength: u8.byteLength,
+        fileId,
+        offset,
+        limit,
+        ms: Math.round(performance.now() - t0),
+        sliceTasks: taskCount,
+        repaired: true,
+      });
+      return u8;
     }
   })();
 
   inFlightParts.set(taskKey, run);
   try {
-    const u8 = await run;
-    streamDebug('mtproto', 'upload.GetFile OK', { byteLength: u8.byteLength });
-    return u8;
+    return await run;
   } catch (error) {
     streamDebugError('mtproto', 'requestMtprotoFilePart failed', error);
     throw error;

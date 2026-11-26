@@ -12,6 +12,7 @@ import {
 import { toggleStreamInUse } from '../../utils/streamBridge';
 import { isStreamUrl } from '../../utils/streamUrl';
 import { streamDebug, streamDebugError } from '../../utils/streamDebug';
+import { beginSeekTrace, noteSeekTrace } from '../../utils/streamTrace';
 import {
   isPortraitViewport,
   lockLandscapeForPlayback,
@@ -706,23 +707,54 @@ const VideoPlayerModal = ({ open, title, streamUrl, onClose, preparePlayback }) 
     };
 
     const logVideoState = (eventName) => {
-      streamDebug('video', `event: ${eventName}`, {
+      const buffered = getBufferSegments(video);
+      const payload = {
         src: video.currentSrc?.slice(0, 200),
         networkState: video.networkState,
         readyState: video.readyState,
         paused: video.paused,
         duration: video.duration,
         currentTime: video.currentTime,
-        buffered: getBufferSegments(video),
+        buffered,
         error: video.error
           ? { code: video.error.code, message: video.error.message }
           : null,
-      });
+      };
+      if (eventName === 'seeking' || eventName === 'seeked' || eventName === 'waiting' || eventName === 'stalled') {
+        const ahead = buffered.find((seg) => seg.end > video.currentTime);
+        payload.bufferAheadSec = ahead ? Math.max(0, ahead.end - video.currentTime) : 0;
+        payload.seekTarget = eventName === 'seeking' ? video.currentTime : undefined;
+      }
+      streamDebug('video', `event: ${eventName}`, payload);
     };
 
     const handlers = VIDEO_EVENTS.map((name) => {
       const fn = () => {
         logVideoState(name);
+        if (name === 'seeking' && isStreamUrl(streamUrl)) {
+          const ahead = getBufferSegments(video).find((seg) => seg.end > video.currentTime);
+          beginSeekTrace(video.currentTime, {
+            bufferAheadSec: ahead ? ahead.end - video.currentTime : 0,
+            readyState: video.readyState,
+          });
+          noteSeekTrace('video.seeking', { time: video.currentTime });
+        }
+        if (name === 'seeked' && isStreamUrl(streamUrl)) {
+          noteSeekTrace('video.seeked', { time: video.currentTime });
+        }
+        if (name === 'waiting') {
+          noteSeekTrace('video.waiting', { time: video.currentTime });
+        }
+        if (name === 'canplay') {
+          const ahead = getBufferSegments(video).find((seg) => seg.end > video.currentTime);
+          noteSeekTrace('video.canplay', {
+            time: video.currentTime,
+            bufferAheadSec: ahead ? ahead.end - video.currentTime : 0,
+          });
+        }
+        if (name === 'progress') {
+          noteSeekTrace('video.progress', { time: video.currentTime });
+        }
         if (name === 'error' && video.error) {
           const msg = `MediaError code=${video.error.code} ${video.error.message || ''}`;
           setLastVideoError(msg);

@@ -13,6 +13,7 @@ import {
 } from './utils/explorerUrl';
 import { registerStreamBridge, setStreamBridgeClient, refreshStreamBridgeAfterIdle } from './utils/streamBridge';
 import { installStreamDebugHelpers } from './utils/streamDebug';
+import { installStreamTraceHelpers } from './utils/streamTrace';
 import { recordAppBoot } from './utils/reloadDebug';
 import MobileReloadDebugPanel from './components/Debug/MobileReloadDebugPanel';
 
@@ -46,6 +47,7 @@ const AppContent = () => {
     redirectToAppBaseIfNeeded();
     recordAppBoot();
     installStreamDebugHelpers();
+    installStreamTraceHelpers();
     registerStreamBridge();
   }, []);
 

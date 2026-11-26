@@ -2,7 +2,7 @@ import { isAppDebugEnabled } from './appDebug';
 import { appendPersistedLog, recordDebugEvent } from './reloadDebug';
 
 const TAG = '[STREAM_DEBUG]';
-const MAX_LINES = 2000;
+const MAX_LINES = 6000;
 
 function push(line) {
   if (typeof window === 'undefined') return;
@@ -130,6 +130,6 @@ export function installStreamDebugHelpers() {
   window.getStreamDebugLogText = getStreamDebugLogText;
   streamDebug(
     'init',
-    'Helpers: copyReloadDebugReport(), copyStreamDebugLogs(), getStreamDebugLogText(), dumpStreamDebugLogs(), resetStreamServiceWorker()'
+    'Helpers: copyReloadDebugReport(), copyStreamDebugLogs(), copyStreamTraceReport(), getStreamDebugLogText(), dumpStreamDebugLogs(), resetStreamServiceWorker()'
   );
 }

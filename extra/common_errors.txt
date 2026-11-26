@@ -1,0 +1,35 @@
+Common Fixes:
+
+1. AUTH KEY DUPLICATION:
+run this code in console to reset:
+
+(async () => {
+  try {
+    await window.tdClient?.send({ '@type': 'logOut' });
+  } catch (_) {}
+  try {
+    await window.tdClient?._gram?.disconnect();
+  } catch (_) {}
+
+  localStorage.removeItem('gramjs_string_session');
+  localStorage.removeItem('telegram-selected-chat');
+  localStorage.removeItem('telegram-selected-chat-name');
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith('telegram-metadata-message-id')) localStorage.removeItem(k);
+  }
+
+  for (const name of ['/tdlib', '/tdlib/dbfs', 'tdlib', 'tdlib/dbfs']) {
+    await new Promise((resolve) => {
+      const req = indexedDB.deleteDatabase(name);
+      req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    });
+  }
+
+  location.reload();
+})();
+
+
+------
+
+2. 

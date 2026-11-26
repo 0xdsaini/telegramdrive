@@ -25,7 +25,7 @@ import {
   setPlaybackModalOpen,
   unregisterPlaybackFileId,
 } from '../../utils/streamBridge';
-import { requestTdlibFilePart } from '../../utils/tdlibFilePartReader';
+import { requestMtprotoFilePart } from '../../mtproto/requestFilePartMtproto';
 import {
   downloadTelegramFileAsBlob,
   triggerBrowserFileDownload,
@@ -1199,22 +1199,27 @@ const FileExplorer = () => {
           size: resolved.size,
           mimeType: mimeTypeFromFileName(fileName),
           fileName,
+          messageId: resolved.messageId,
+          chatId: selectedChatId,
         });
-        streamDebug('play', 'stream URL built', { streamUrl, mime: mimeTypeFromFileName(fileName) });
+        streamDebug('play', 'stream URL built', {
+          streamUrl,
+          mime: mimeTypeFromFileName(fileName),
+          size: resolved.size,
+          messageId: resolved.messageId,
+        });
 
         const headLimit = Math.min(
           resolved.size > 0 ? resolved.size : 1024 * 1024,
-          1024 * 1024,
+          512 * 1024,
         );
-        if (headLimit > 0) {
-          requestTdlibFilePart(
-            telegramClient,
-            resolved.fileId,
-            resolved.size,
-            0,
-            headLimit,
-          ).catch((prefetchErr) => {
-            streamDebugError('play', 'stream head prefetch', prefetchErr);
+        const gram = telegramClient?._gram;
+        if (headLimit > 0 && gram) {
+          requestMtprotoFilePart(gram, resolved.fileId, resolved.size, 0, headLimit, {
+            messageId: resolved.messageId,
+            chatId: selectedChatId,
+          }).catch((prefetchErr) => {
+            streamDebugError('play', 'stream head prefetch (mtproto)', prefetchErr);
           });
         }
 

@@ -3,13 +3,37 @@ import { requestMtprotoFilePart, cancelMtprotoFilePartRequests } from '../mtprot
 import { DOWNLOAD_WORKERS } from '../mtproto/downloadConcurrency';
 import { syncStreamSwDebugFlag } from './appDebug';
 import { streamDebug, streamDebugError } from './streamDebug';
+import { tracePartRequest } from './streamTrace';
 import { isNoSwReloadEnabled, recordDebugEvent } from './reloadDebug';
 
 let registered = false;
 let activeClient = null;
 let registrationRef = null;
-const STREAM_SW_REV = 12;
+const STREAM_SW_REV = 19;
+/** Cap simultaneous MTProto GetFile calls during playback (trace showed p50 ~2.4s when 8 compete). */
+const STREAM_PART_MAX_CONCURRENT = 6;
 let partRequestsInflight = 0;
+let streamPartSlotsInUse = 0;
+const streamPartSlotWaiters = [];
+
+async function acquireStreamPartSlot() {
+  if (streamPartSlotsInUse < STREAM_PART_MAX_CONCURRENT) {
+    streamPartSlotsInUse += 1;
+    return;
+  }
+  await new Promise((resolve) => {
+    streamPartSlotWaiters.push(resolve);
+  });
+  streamPartSlotsInUse += 1;
+}
+
+function releaseStreamPartSlot() {
+  streamPartSlotsInUse = Math.max(0, streamPartSlotsInUse - 1);
+  const next = streamPartSlotWaiters.shift();
+  if (next) {
+    next();
+  }
+}
 /** Avoid back-to-back full prepare (Play click + modal open both used to call this). */
 const PREPARE_RECENT_MS = 45_000;
 let lastPrepareAt = 0;
@@ -340,6 +364,20 @@ export function toggleStreamInUse(url, inUse) {
   postToController({ type: 'toggleStreamInUse', url, inUse });
 }
 
+/** Drop in-flight MTProto part reads on seek so the new offset is not starved by older requests. */
+export function cancelStreamPartsForFile(fileId, reason = 'unspecified') {
+  if (fileId == null || fileId === '') return;
+  const id = String(fileId);
+  streamDebug('bridge', 'cancelStreamPartsForFile', {
+    fileId: id,
+    inflight: partRequestsInflight,
+    reason,
+  });
+  tracePartRequest('cancel', { fileId: id, reason, inflight: partRequestsInflight });
+  postToController({ type: 'STREAM_CANCEL_PARTS', fileId: id });
+  cancelMtprotoFilePartRequests(id);
+}
+
 async function handleStreamRequest(event) {
   const { payload } = event.data;
   const port = event.ports?.[0];
@@ -360,29 +398,75 @@ async function handleStreamRequest(event) {
     return;
   }
 
-  const { fileId, size, offset, limit, messageId, chatId } = payload;
+  const { fileId, size, offset, limit, messageId, chatId, fromPreload, priority } = payload;
+  if (fromPreload && (playbackModalOpen || partRequestsInflight > 0)) {
+    streamDebug('bridge', 'STREAM_REQUEST_PART skipped (preload vs playback)', {
+      offset,
+      limit,
+      priority,
+      playbackModalOpen,
+      inflight: partRequestsInflight,
+    });
+    tracePartRequest('skipped', { offset, limit, priority, reason: 'preload-vs-playback' });
+    port.postMessage({ bytes: new ArrayBuffer(0) });
+    return;
+  }
+  const queuedAt = performance.now();
+  tracePartRequest('queued', { fileId, offset, limit, priority, inflight: partRequestsInflight });
   const t0 = performance.now();
   const gram = activeClient._gram;
   (async () => {
     partRequestsInflight += 1;
+    const queueWaitMs = Math.round(t0 - queuedAt);
     try {
-      const bytes = await requestMtprotoFilePart(gram, fileId, size, offset, limit, {
-        messageId,
-        chatId,
-      });
+      const useSlot = priority !== 'preload';
+      let slotWaitMs = 0;
+      if (useSlot) {
+        const slotT0 = performance.now();
+        await acquireStreamPartSlot();
+        slotWaitMs = Math.round(performance.now() - slotT0);
+        if (slotWaitMs > 10) {
+          tracePartRequest('slot-wait', { slotWaitMs, slots: streamPartSlotsInUse });
+        }
+      }
+      let bytes;
+      try {
+        bytes = await requestMtprotoFilePart(gram, fileId, size, offset, limit, {
+          messageId,
+          chatId,
+          forStreaming: useSlot,
+        });
+      } finally {
+        if (useSlot) {
+          releaseStreamPartSlot();
+        }
+      }
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      streamDebug('bridge', 'STREAM_REQUEST_PART OK', {
+      const ms = Math.round(performance.now() - t0);
+      const done = {
         fileId,
         offset,
         limit,
         byteLength: buffer.byteLength,
-        ms: Math.round(performance.now() - t0),
+        ms,
+        queueWaitMs,
+        slotWaitMs,
         inflight: partRequestsInflight,
+        streamSlots: streamPartSlotsInUse,
         workers: DOWNLOAD_WORKERS,
-      });
+        priority,
+      };
+      streamDebug('bridge', 'STREAM_REQUEST_PART OK', done);
+      tracePartRequest('done', done);
       port.postMessage({ bytes: buffer }, [buffer]);
     } catch (error) {
       streamDebugError('bridge', 'STREAM_REQUEST_PART failed', error);
+      tracePartRequest('error', {
+        offset,
+        limit,
+        ms: Math.round(performance.now() - t0),
+        message: error?.message,
+      });
       port.postMessage({ error: error.message || String(error) });
     } finally {
       partRequestsInflight = Math.max(0, partRequestsInflight - 1);

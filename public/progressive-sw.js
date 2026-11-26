@@ -4,12 +4,17 @@
  * File bytes are fetched from the page via TDLib (downloadFile + readFilePart).
  * STREAM_SW_REV=6 — TDLib: sequential 1 MiB parts (no single 2 MiB downloadFile).
  */
-const STREAM_SW_REV = 12;
+const STREAM_SW_REV = 19;
 
 const STREAM_CHUNK_MIDDLE_LIMIT = 512 * 1024;
 const STREAM_CHUNK_UPPER_LIMIT = 1024 * 1024;
 const SMALLEST_CHUNK_LIMIT = 4 * 1024;
 const PRELOAD_SIZE = 20 * 1024 * 1024;
+/** Cap parallel part fetches for a single HTTP Range response (high-bitrate players request multi-MiB ranges). */
+const RANGE_FETCH_CONCURRENCY = 8;
+/** Open-ended `bytes=N-` responses while the video element is actively reading (fewer round-trips after seek). */
+const PLAYBACK_RANGE_BYTES = 2 * 1024 * 1024;
+const PLAYBACK_RANGE_BYTES_LARGE = 4 * 1024 * 1024;
 const PRELOAD_SIZE_TDLIB = 0;
 const CACHE_NAME = 'cachedStreamChunks-v1';
 const CACHE_URL_PREFIX = 'https://stream-cache.local/';
@@ -250,6 +255,9 @@ class Stream {
     if (!cache) return;
     try {
       const bytes = await bytesPromise;
+      if (!bytes?.byteLength) {
+        return;
+      }
       const key = this.getChunkKey(alignedOffset, limit);
       await cache.put(
         this.cacheRequestForKey(key),
@@ -267,7 +275,203 @@ class Stream {
   }
 
   preloadSize() {
-    return this.usesTdlib() ? PRELOAD_SIZE_TDLIB : PRELOAD_SIZE;
+    if (this.inUse > 0) {
+      return 0;
+    }
+    if (this.usesTdlib()) {
+      return PRELOAD_SIZE_TDLIB;
+    }
+    const size = Number(this.info.size) || 0;
+    if (size > 200 * 1024 * 1024) {
+      return 4 * 1024 * 1024;
+    }
+    if (size > 50 * 1024 * 1024) {
+      return 8 * 1024 * 1024;
+    }
+    return PRELOAD_SIZE;
+  }
+
+  /** Fetch consecutive limit-sized parts starting at alignedOffset, up through responseEnd inclusive. */
+  async fetchPartSpan(alignedOffset, limit, responseEnd) {
+    const positions = [];
+    for (let pos = alignedOffset; pos <= responseEnd; pos += limit) {
+      positions.push(pos);
+    }
+    swDebug('range', 'fetchPartSpan', {
+      fileId: this.info.fileId,
+      alignedOffset,
+      limit,
+      responseEnd,
+      partCount: positions.length,
+    });
+
+    const parts = new Array(positions.length);
+    let cursor = 0;
+    const pool = Math.min(
+      this.inUse > 0 ? RANGE_FETCH_CONCURRENCY + 4 : RANGE_FETCH_CONCURRENCY,
+      positions.length,
+    );
+
+    const workers = Array.from({ length: pool }, async () => {
+      while (cursor < positions.length) {
+        const index = cursor++;
+        const pos = positions[index];
+        const t0 = performance.now();
+        try {
+          parts[index] = await this.requestFilePart(pos, limit, false);
+          swDebug('range', 'fetchPartSpan part OK', {
+            index,
+            pos,
+            byteLength: parts[index]?.byteLength ?? 0,
+            ms: Math.round(performance.now() - t0),
+          });
+        } catch (err) {
+          swDebug('range', 'fetchPartSpan part FAIL', { index, pos, error: String(err) });
+          throw err;
+        }
+      }
+    });
+
+    await Promise.all(workers);
+    return bufferConcats(...parts);
+  }
+
+  /**
+   * Stream each part to the element as it arrives (first bytes in ~1 part latency, not whole span).
+   */
+  buildStreamedRangeResponse(offset, responseEnd, alignedOffset, limit, requestedBytes, rangeT0, partCount) {
+    const self = this;
+    let firstChunkLogged = false;
+    let enqueuedTotal = 0;
+
+    const headers = {
+      'Accept-Ranges': 'bytes',
+      'Content-Range': `bytes ${offset}-${responseEnd}/${this.info.size || '*'}`,
+      'Content-Length': `${requestedBytes}`,
+    };
+    if (this.info.mimeType) {
+      headers['Content-Type'] = safeContentType(this.info.mimeType);
+      headers['X-Content-Type-Options'] = 'nosniff';
+    }
+
+    swDebug('range', '206 stream start', {
+      offset,
+      responseEnd,
+      requestedBytes,
+      partCount,
+      alignedOffset,
+      inUse: this.inUse,
+      rev: STREAM_SW_REV,
+    });
+
+    const body = new ReadableStream({
+      start(controller) {
+        const positions = [];
+        for (let pos = alignedOffset; pos <= responseEnd; pos += limit) {
+          positions.push(pos);
+        }
+
+        const slices = new Array(positions.length);
+        let nextEmit = 0;
+        let streamClosed = false;
+
+        const chunkForIndex = (index, part) => {
+          const pos = positions[index];
+          const absStart = Math.max(offset, pos);
+          const absEnd = Math.min(responseEnd, pos + limit - 1);
+          if (absStart > absEnd) {
+            return new Uint8Array(0);
+          }
+          const sliceStart = absStart - pos;
+          const sliceEnd = absEnd - pos + 1;
+          return part.subarray(sliceStart, Math.min(sliceEnd, part.byteLength));
+        };
+
+        const flushOrdered = () => {
+          while (
+            nextEmit < positions.length
+            && slices[nextEmit] != null
+            && enqueuedTotal < requestedBytes
+          ) {
+            let chunk = slices[nextEmit];
+            const room = requestedBytes - enqueuedTotal;
+            if (chunk.byteLength > room) {
+              chunk = chunk.subarray(0, room);
+            }
+            if (chunk.byteLength > 0) {
+              controller.enqueue(chunk);
+              enqueuedTotal += chunk.byteLength;
+              if (!firstChunkLogged) {
+                firstChunkLogged = true;
+                swDebug('range', 'stream firstChunk', {
+                  offset,
+                  bytes: chunk.byteLength,
+                  ttfbMs: Math.round(performance.now() - rangeT0),
+                  index: nextEmit,
+                  pos: positions[nextEmit],
+                });
+              }
+            }
+            nextEmit += 1;
+          }
+          if (
+            !streamClosed
+            && (nextEmit >= positions.length || enqueuedTotal >= requestedBytes)
+          ) {
+            streamClosed = true;
+            controller.close();
+            swDebug('range', '206 stream end', {
+              offset,
+              responseEnd,
+              enqueuedTotal,
+              requestedBytes,
+              rangeMs: Math.round(performance.now() - rangeT0),
+              partCount,
+              parallel: true,
+            });
+          }
+        };
+
+        let cursor = 0;
+        const pool = Math.min(
+          self.inUse > 0 ? RANGE_FETCH_CONCURRENCY + 2 : RANGE_FETCH_CONCURRENCY,
+          positions.length,
+        );
+
+        const workers = Array.from({ length: pool }, () =>
+          (async () => {
+            while (cursor < positions.length) {
+              const index = cursor;
+              cursor += 1;
+              const pos = positions[index];
+              const tPart = performance.now();
+              const part = await self.requestFilePart(pos, limit, false);
+              slices[index] = chunkForIndex(index, part);
+              swDebug('range', 'streamPartReady', {
+                index,
+                pos,
+                partMs: Math.round(performance.now() - tPart),
+              });
+              flushOrdered();
+            }
+          })(),
+        );
+
+        Promise.all(workers).catch((err) => {
+          swDebug('range', '206 stream error', String(err));
+          if (!streamClosed) {
+            streamClosed = true;
+            controller.error(err);
+          }
+        });
+      },
+    });
+
+    return new Response(body, {
+      status: 206,
+      statusText: 'Partial Content',
+      headers,
+    });
   }
 
   async requestFilePart(alignedOffset, limit, fromPreload = false) {
@@ -298,7 +502,7 @@ class Stream {
     );
     this.saveChunkToCache(bytesPromise, alignedOffset, limit);
 
-    if (!fromPreload && this.preloadSize() > 0) {
+    if (!fromPreload && this.inUse <= 0 && this.preloadSize() > 0) {
       this.preloadChunks(alignedOffset, this.preloadSize());
     }
 
@@ -306,7 +510,7 @@ class Stream {
   }
 
   preloadChunk(offset) {
-    if (this.preloadSize() <= 0) return;
+    if (this.inUse > 0 || this.preloadSize() <= 0) return;
     if (this.loadedOffsets.has(offset)) return;
     this.loadedOffsets.add(offset);
     this.requestFilePart(offset, this.limitPart, true).catch(() => {});
@@ -314,11 +518,8 @@ class Stream {
 
   preloadChunks(from, size) {
     if (size <= 0) return;
-    if (!from) {
-      if (this.info.size) {
-        this.preloadChunk(alignOffset(this.info.size - 1, this.limitPart));
-      }
-      return;
+    if (from === 0 && this.info.size) {
+      this.preloadChunk(alignOffset(this.info.size - 1, this.limitPart));
     }
 
     let offset = alignOffset(from, this.limitPart);
@@ -331,13 +532,26 @@ class Stream {
     }
   }
 
+  playbackRangeBytes() {
+    const size = Number(this.info.size) || 0;
+    if (this.inUse > 0 && size > 100 * 1024 * 1024) {
+      return PLAYBACK_RANGE_BYTES_LARGE;
+    }
+    if (this.inUse > 0) {
+      return PLAYBACK_RANGE_BYTES;
+    }
+    return this.limitPart;
+  }
+
   async requestRange(range) {
     this.scheduleDestroy();
+    const rangeT0 = performance.now();
     swDebug('range', 'requestRange', {
       fileId: this.info.fileId,
       range,
       size: this.info.size,
       mimeType: this.info.mimeType,
+      inUse: this.inUse,
     });
 
     const safari = responseForSafariFirstRange(range, this.info.mimeType, this.info.size);
@@ -355,42 +569,63 @@ class Stream {
     const alignedOffset = alignOffset(offset, limit);
 
     if (!end) {
-      end = Math.min(offset + limit, this.info.size - 1);
+      const span = this.playbackRangeBytes();
+      let openEnd = offset + span - 1;
+      if (this.info.size) {
+        openEnd = Math.min(openEnd, this.info.size - 1);
+      }
+      end = openEnd;
+      swDebug('range', 'openEndedExpanded', {
+        fileId: this.info.fileId,
+        offset,
+        end,
+        span,
+        inUse: this.inUse,
+      });
+    } else if (this.info.size) {
+      end = Math.min(end, this.info.size - 1);
     }
 
-    let overflow;
-    if (offset !== alignedOffset || end !== alignedOffset + limit) {
-      overflow = end - alignedOffset - limit + 1;
-    }
+    const responseEnd = end;
+    const spanCoversRequest =
+      offset >= alignedOffset && responseEnd <= alignedOffset + limit - 1;
+    const needsSpan = !spanCoversRequest;
 
-    const needsSecondChunk = overflow && overflow > 0;
+    const requestedBytes = responseEnd - offset + 1;
+    const spanBytes = responseEnd - alignedOffset + 1;
+    const partCount = needsSpan ? Math.ceil(spanBytes / limit) : 1;
 
     swDebug('range', 'fetchPlan', {
       fileId: this.info.fileId,
       offset,
-      end,
+      responseEnd,
       alignedOffset,
       limit,
-      needsSecondChunk: !!needsSecondChunk,
+      needsSpan,
+      partCount,
+      requestedBytes,
+      spanBytes,
       tdlib: this.usesTdlib(),
       rev: STREAM_SW_REV,
     });
 
-    let ab;
-    if (needsSecondChunk) {
-      const [p1, p2] = await Promise.all([
-        this.requestFilePart(alignedOffset, limit),
-        this.requestFilePart(alignedOffset + limit, limit),
-      ]);
-      ab = bufferConcats(p1, p2);
-    } else {
-      ab = await this.requestFilePart(alignedOffset, limit);
+    if (needsSpan) {
+      return this.buildStreamedRangeResponse(
+        offset,
+        responseEnd,
+        alignedOffset,
+        limit,
+        requestedBytes,
+        rangeT0,
+        partCount,
+      );
     }
 
-    if (offset !== alignedOffset || end !== alignedOffset + limit) {
+    let ab = await this.requestFilePart(alignedOffset, limit, false);
+    if (offset !== alignedOffset || responseEnd !== alignedOffset + limit - 1) {
       const sliceStart = offset - alignedOffset;
-      const sliceEnd = end - alignedOffset + 1;
-      ab = ab.subarray(sliceStart, sliceEnd);
+      const sliceEnd = responseEnd - alignedOffset + 1;
+      ab = ab.subarray(sliceStart, Math.min(sliceEnd, ab.byteLength));
     }
 
     const headers = {
@@ -404,11 +639,26 @@ class Stream {
       headers['X-Content-Type-Options'] = 'nosniff';
     }
 
+    if (ab.byteLength < requestedBytes && (!this.info.size || offset + ab.byteLength < this.info.size)) {
+      swDebug('range', 'WARN body shorter than requested range', {
+        requestedBytes,
+        bodyBytes: ab.byteLength,
+        offset,
+        responseEnd,
+      });
+    }
+
+    const rangeMs = Math.round(performance.now() - rangeT0);
     swDebug('range', '206 response', {
       offset,
-      end,
+      responseEnd,
+      requestedBytes,
       bodyBytes: ab.byteLength,
       contentRange: headers['Content-Range'],
+      rangeMs,
+      partCount,
+      inUse: this.inUse,
+      rev: STREAM_SW_REV,
     });
 
     return new Response(ab, {

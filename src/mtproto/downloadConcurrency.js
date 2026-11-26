@@ -1,4 +1,4 @@
-/** Telegram Web A: DOWNLOAD_WORKERS = 16 (src/config.ts) */
+/** telegram-tt src/config.ts */
 export const DOWNLOAD_WORKERS = 16;
 
 /**
