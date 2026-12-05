@@ -65,6 +65,7 @@ import { TelegramContext } from '../../context/TelegramContext';
 import UntrackedFilesPanel, { useUntrackedFiles } from './UntrackedFilesPanel';
 import UntrackedFilesToggle from './UntrackedFilesToggle';
 import { useExplorerKeyboardNav } from './useExplorerKeyboardNav';
+import { shouldClearExplorerGridSelection } from '../../utils/explorerKeyboardNav';
 import { isDesktopFinePointer } from '../../utils/deviceInput';
 import {
   parseExplorerUrlFromLocation,
@@ -757,6 +758,16 @@ const FileExplorer = () => {
     streamOpen: streamPlayer.open,
     untrackedPanelOpen: untrackedFilesState.isPanelVisible,
   });
+
+  const handleExplorerContentClick = useCallback(
+    (event) => {
+      if (!shouldClearExplorerGridSelection(event.target)) {
+        return;
+      }
+      setSelectedIndex(null);
+    },
+    [setSelectedIndex],
+  );
 
   // Drag and drop event handlers are defined below
 
@@ -1664,6 +1675,7 @@ const FileExplorer = () => {
       <div 
         ref={explorerContentRef}
         className={`file-explorer-content ${isDragging ? 'drag-over' : ''}`}
+        onClick={handleExplorerContentClick}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}

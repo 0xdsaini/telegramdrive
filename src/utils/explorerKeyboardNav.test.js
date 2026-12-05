@@ -4,6 +4,7 @@ import {
   interpretExplorerKey,
   moveSelection,
   selectionIndexAfterPathChange,
+  shouldClearExplorerGridSelection,
   shouldIgnoreExplorerShortcuts,
 } from './explorerKeyboardNav';
 
@@ -74,5 +75,28 @@ describe('selectionIndexAfterPathChange', () => {
 
   it('clears selection when entering a child folder', () => {
     expect(selectionIndexAfterPathChange('/Photos', '/Photos/2024', photosFolderItems)).toBe(null);
+  });
+});
+
+describe('shouldClearExplorerGridSelection', () => {
+  it('clears on bare content background', () => {
+    const root = document.createElement('div');
+    root.className = 'file-explorer-content';
+    const background = document.createElement('div');
+    background.className = 'file-grid';
+    root.appendChild(background);
+    expect(shouldClearExplorerGridSelection(background)).toBe(true);
+  });
+
+  it('does not clear when clicking a grid item', () => {
+    const item = document.createElement('div');
+    item.className = 'file-item folder-item';
+    expect(shouldClearExplorerGridSelection(item)).toBe(false);
+  });
+
+  it('does not clear when clicking empty-state upload button', () => {
+    const btn = document.createElement('button');
+    btn.className = 'upload-button';
+    expect(shouldClearExplorerGridSelection(btn)).toBe(false);
   });
 });

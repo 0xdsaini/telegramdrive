@@ -129,6 +129,30 @@ export function shouldIgnoreExplorerShortcuts(event, { streamOpen, untrackedPane
   return false;
 }
 
+const EXPLORER_CLEAR_SELECTION_BLOCK_SELECTOR = [
+  '.file-item',
+  '.parent-folder-drop-area',
+  '.action-buttons',
+  '.untracked-files-sheet',
+  'button',
+  'a',
+  'input',
+  'textarea',
+  'select',
+  '[role="menu"]',
+].join(',');
+
+/** True when a click/tap target is empty explorer chrome (clear grid selection). */
+export function shouldClearExplorerGridSelection(target) {
+  if (!target || typeof target !== 'object') {
+    return false;
+  }
+  if (typeof target.closest !== 'function') {
+    return false;
+  }
+  return !target.closest(EXPLORER_CLEAR_SELECTION_BLOCK_SELECTOR);
+}
+
 /**
  * @returns {'prev'|'next'|'openItem'|'cmdOpenItem'|'goParent'|'clearSelection'|null}
  */
