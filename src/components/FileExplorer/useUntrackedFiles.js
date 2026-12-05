@@ -7,7 +7,7 @@ import {
 } from '../../utils/fileStructureUtils';
 import {
   buildUntrackedFileEntries,
-  fetchUntrackedMediaBatch,
+  fetchUntrackedHistoryBatch,
   appendMessagesById,
   UNTRACKED_SCAN_PAGE_SIZE,
   UNTRACKED_UI_PAGE_SIZE,
@@ -47,31 +47,36 @@ export function useUntrackedFiles({ currentPath, onSuccess, onError }) {
   );
 
   const applyScanResult = useCallback(
-    (mergedById, hasMore, nextOffset) => {
+    (mergedById, hasMore, nextOffset, historyPageSize, { keepDisplayPage = false } = {}) => {
       setMessagesById(mergedById);
-      setScannedMessageCount(mergedById.size);
+      setScannedMessageCount((prev) =>
+        (keepDisplayPage ? prev : 0) + (historyPageSize ?? 0),
+      );
       setHasMoreInChat(hasMore);
       setNextScanOffsetId(nextOffset ?? 0);
       const untracked = rebuildUntrackedFromScan(mergedById);
       setUntrackedFiles(untracked);
       setSelectedFiles((prev) => prev.filter((id) => untracked.some((f) => f.messageId === id)));
-      setDisplayPage(0);
+      if (!keepDisplayPage) {
+        setDisplayPage(0);
+      }
     },
     [rebuildUntrackedFromScan],
   );
 
   const fetchScanBatch = useCallback(
     async (offsetMessageId, existingById) => {
-      const { messages, hasMore, nextOffsetMessageId } = await fetchUntrackedMediaBatch(
-        telegramClient,
-        selectedChatId,
-        {
-          offsetMessageId,
-          limit: UNTRACKED_SCAN_PAGE_SIZE,
-        },
-      );
+      const {
+        messages,
+        hasMore,
+        nextOffsetMessageId,
+        historyPageSize,
+      } = await fetchUntrackedHistoryBatch(telegramClient, selectedChatId, {
+        offsetMessageId,
+        limit: UNTRACKED_SCAN_PAGE_SIZE,
+      });
       const merged = appendMessagesById(existingById, messages);
-      return { merged, hasMore, nextOffsetMessageId };
+      return { merged, hasMore, nextOffsetMessageId, historyPageSize };
     },
     [telegramClient, selectedChatId],
   );
@@ -94,8 +99,11 @@ export function useUntrackedFiles({ currentPath, onSuccess, onError }) {
     }
 
     try {
-      const { merged, hasMore, nextOffsetMessageId } = await fetchScanBatch(0, new Map());
-      applyScanResult(merged, hasMore, nextOffsetMessageId);
+      const { merged, hasMore, nextOffsetMessageId, historyPageSize } = await fetchScanBatch(
+        0,
+        new Map(),
+      );
+      applyScanResult(merged, hasMore, nextOffsetMessageId, historyPageSize);
     } catch (error) {
       console.error('Error scanning for untracked files:', error);
       onError(`Error scanning for untracked files: ${error.message}`);
@@ -113,7 +121,7 @@ export function useUntrackedFiles({ currentPath, onSuccess, onError }) {
   ]);
 
   const loadOlderInChat = useCallback(async () => {
-    if (!hasMoreInChat || isLoadingOlder || !nextScanOffsetId) {
+    if (!hasMoreInChat || isLoadingOlder || nextScanOffsetId == null || nextScanOffsetId === 0) {
       return;
     }
     if (!telegramClient || !selectedChatId) {
@@ -122,11 +130,13 @@ export function useUntrackedFiles({ currentPath, onSuccess, onError }) {
 
     setIsLoadingOlder(true);
     try {
-      const { merged, hasMore, nextOffsetMessageId } = await fetchScanBatch(
+      const { merged, hasMore, nextOffsetMessageId, historyPageSize } = await fetchScanBatch(
         nextScanOffsetId,
         messagesById,
       );
-      applyScanResult(merged, hasMore, nextOffsetMessageId);
+      applyScanResult(merged, hasMore, nextOffsetMessageId, historyPageSize, {
+        keepDisplayPage: true,
+      });
     } catch (error) {
       console.error('Error loading older untracked scan page:', error);
       onError(`Error loading older messages: ${error.message}`);

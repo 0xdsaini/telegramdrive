@@ -304,51 +304,47 @@ export function mergeChatMediaMessages(documentResult, videoResult) {
   return [...byId.values()];
 }
 
-function minMessageId(messages) {
-  if (!messages?.length) {
-    return null;
+/** Media in chat history that can appear in the untracked list (excludes metadata/thumbs). */
+export function messageEligibleForUntrackedScan(message) {
+  if (!message?.content || isSystemStorageDocumentMessage(message)) {
+    return false;
   }
-  return Math.min(...messages.map((m) => Number(m.id)).filter((id) => Number.isFinite(id)));
+  return messageHasPlayableFileContent(message);
 }
 
 /**
- * One scan page: documents + videos (parallel), oldest id for the next page.
+ * One scan page via getChatHistory (newest → older). Walks all message types so nothing
+ * is skipped between doc/video search cursors; extracts playable media for the untracked map.
  */
-export async function fetchUntrackedMediaBatch(
+export async function fetchUntrackedHistoryBatch(
   client,
   chatId,
   { offsetMessageId = 0, limit = UNTRACKED_SCAN_PAGE_SIZE } = {},
 ) {
-  const base = {
+  const historyResult = await client.send({
+    '@type': 'getChatHistory',
     chat_id: chatId,
-    limit,
     from_message_id: offsetMessageId || 0,
     offset: 0,
-    only_missed: false,
+    limit,
+    only_local: false,
+  });
+
+  const pageMessages = historyResult?.messages ?? [];
+  const messages = pageMessages.filter(messageEligibleForUntrackedScan);
+  const hasMore = pageMessages.length >= limit;
+  const oldestInPage = pageMessages.length
+    ? Number(pageMessages[pageMessages.length - 1].id)
+    : null;
+  const nextOffsetMessageId =
+    hasMore && Number.isFinite(oldestInPage) ? oldestInPage : null;
+
+  return {
+    messages,
+    historyPageSize: pageMessages.length,
+    hasMore,
+    nextOffsetMessageId,
   };
-
-  const [documentResult, videoResult] = await Promise.all([
-    client.send({
-      '@type': 'searchChatMessages',
-      ...base,
-      filter: { '@type': 'searchMessagesFilterDocument' },
-    }),
-    client.send({
-      '@type': 'searchChatMessages',
-      ...base,
-      filter: { '@type': 'searchMessagesFilterVideo' },
-    }),
-  ]);
-
-  const docMessages = documentResult?.messages ?? [];
-  const videoMessages = videoResult?.messages ?? [];
-  const messages = mergeChatMediaMessages(documentResult, videoResult);
-
-  const hasMore =
-    docMessages.length >= limit || videoMessages.length >= limit;
-  const nextOffsetMessageId = minMessageId(messages);
-
-  return { messages, hasMore, nextOffsetMessageId };
 }
 
 export function appendMessagesById(existingById, newMessages) {
