@@ -12,10 +12,10 @@ const LoginPage = () => {
   const [error, setError] = useState(null);
   
   // Access the Telegram context
-  const { 
-    telegramClient, 
+  const {
+    telegramClient,
     isConnected,
-    setIsConnected
+    clientStatus,
   } = useContext(TelegramContext);
 
   // Handle phone number input change
@@ -208,7 +208,10 @@ const LoginPage = () => {
     </div>
   );
 
-  // Render the appropriate form based on the current auth step
+  if (clientStatus === 'connecting' || !telegramClient) {
+    return <div className="login-page">{renderLoading()}</div>;
+  }
+
   return (
     <div className="login-page">
       {authStep === 'phone' && renderPhoneNumberForm()}

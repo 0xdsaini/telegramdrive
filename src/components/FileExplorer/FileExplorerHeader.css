@@ -39,39 +39,101 @@
   text-overflow: ellipsis;
 }
 
-.logout-button {
-  display: flex;
-  align-items: center;
-  padding: 8px 16px;
-  background-color: #f8f9fa;
-  border: 1px solid #e9ecef;
-  border-radius: 8px;
-  color: #495057;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  font-weight: 500;
-}
-
-.logout-button:hover {
-  background-color: #e9ecef;
-  color: #212529;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-}
-
-.logout-icon {
-  margin-right: 8px;
-  font-size: 16px;
-}
 
 .app-logo {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   font-size: 18px;
   font-weight: 600;
   color: #0088cc;
   margin-right: 24px;
+}
+
+.app-logo-text {
+  font-size: 1rem;
+}
+
+.header-account-menu {
+  position: relative;
+}
+
+.group-indicator--button {
+  cursor: pointer;
+  font: inherit;
+  font-family: inherit;
+}
+
+.group-chevron {
+  margin-left: 8px;
+  font-size: 12px;
+  opacity: 0.65;
+}
+
+.header-account-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  min-width: 260px;
+  padding: 0.5rem;
+  background: #fff;
+  border: 1px solid #e9ecef;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+
+.header-account-panel-title {
+  padding: 0.35rem 0.75rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.header-account-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: #334155;
+}
+
+.header-account-item:hover {
+  background: #f8f9fa;
+}
+
+.header-account-item small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: #64748b;
+  font-weight: 400;
+}
+
+.header-account-item--danger {
+  color: #dc3545;
+  margin-top: 0.25rem;
+  border-top: 1px solid #f1f5f9;
+  border-radius: 0 0 8px 8px;
+}
+
+.dry-icon {
+  font-size: 1.35rem;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.dry-icon.on {
+  color: #0088cc;
 }
 
 .app-logo-icon {

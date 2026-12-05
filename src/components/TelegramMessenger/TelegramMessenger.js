@@ -81,6 +81,7 @@ const TelegramMessenger = () => {
     setIsThumbsStoreLoaded,
     setTelegramClient,
     setIsConnected: setContextIsConnected,
+    setClientStatus,
     setMessageId: setContextMessageId,
     selectedChatId,
     setSelectedChatId,
@@ -453,6 +454,7 @@ const TelegramMessenger = () => {
       setStatus('Connected to Telegram');
       setIsConnected(true);
       setContextIsConnected(true);
+      setClientStatus('ready');
       setAuthState('ready');
       await initializeData();
       findMessageId();
@@ -463,6 +465,7 @@ const TelegramMessenger = () => {
 
     const initGram = async () => {
       try {
+        setClientStatus('connecting');
         setStatus('Connecting (MTProto / GramJS)...');
         const client = await createGramTelegramClient();
         if (cancelled) return;
@@ -503,6 +506,7 @@ const TelegramMessenger = () => {
               setStatus('Connection closed');
               setIsConnected(false);
               setContextIsConnected(false);
+              setClientStatus('signed_out');
               setAuthState('initial');
               break;
             default:
@@ -513,11 +517,13 @@ const TelegramMessenger = () => {
         if (client._gram && (await client._gram.checkAuthorization())) {
           await onAuthorized();
         } else {
+          setClientStatus('signed_out');
           setStatus('Please sign in');
           setAuthState('waitPhoneNumber');
         }
       } catch (error) {
         console.error('GramJS init error:', error);
+        setClientStatus('signed_out');
         setStatus(`Error: ${error.message || 'Failed to initialize MTProto client'}`);
       }
     };

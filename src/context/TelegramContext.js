@@ -25,6 +25,8 @@ export const TelegramProvider = ({ children }) => {
   // Reference to the Telegram client
   const [telegramClient, setTelegramClient] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
+  /** connecting | ready | signed_out */
+  const [clientStatus, setClientStatus] = useState('connecting');
   const [messageId, setMessageId] = useState(null);
 
   // Chat selection state
@@ -107,6 +109,7 @@ export const TelegramProvider = ({ children }) => {
       setIsFileStructureLoaded(false);
       setIsThumbsStoreLoaded(false);
       setIsConnected(false);
+      setClientStatus('signed_out');
       setMessageId(null);
       setSelectedChatId(null);
       setSelectedChatName(null);
@@ -208,6 +211,8 @@ export const TelegramProvider = ({ children }) => {
     setTelegramClient,
     isConnected,
     setIsConnected,
+    clientStatus,
+    setClientStatus,
     messageId,
     setMessageId,
     updateFileStructure,

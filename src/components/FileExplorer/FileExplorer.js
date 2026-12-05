@@ -7,7 +7,27 @@ import React, {
   useCallback,
 } from 'react';
 import './FileExplorer.css';
-import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink } from 'react-icons/fa';
+import {
+  FaFile,
+  FaFileImage,
+  FaFileAlt,
+  FaFileCode,
+  FaMusic,
+  FaFolder,
+  FaFolderPlus,
+  FaTrash,
+  FaArrowUp,
+  FaPlus,
+  FaUpload,
+  FaHome,
+  FaLink,
+  FaChevronDown,
+} from 'react-icons/fa';
+import { useUi } from '../UI/UiProvider';
+import {
+  deleteFileConfirmMessage,
+  deleteFolderConfirmMessage,
+} from '../../utils/confirmCopy';
 import FileGridItem from './FileGridItem';
 import FolderGridItem from './FolderGridItem';
 import VideoPlayerModal from '../VideoPlayer/VideoPlayerModal';
@@ -164,6 +184,9 @@ const FileExplorer = () => {
   const explorerContentRef = useRef(null);
   const explorerScrollSnapshotRef = useRef(null);
   const [showDesktopNavChrome, setShowDesktopNavChrome] = useState(() => isDesktopFinePointer());
+  const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
+  const uploadMenuRef = useRef(null);
+  const { confirm, toast } = useUi();
 
   const clearSidecarSubtitleState = useCallback(() => {
     setStreamPlayer((prev) => (
@@ -236,6 +259,31 @@ const FileExplorer = () => {
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
   }, []);
+
+  useEffect(() => {
+    if (!uploadMenuOpen) {
+      return undefined;
+    }
+    const onDocClick = (e) => {
+      if (uploadMenuRef.current && !uploadMenuRef.current.contains(e.target)) {
+        setUploadMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [uploadMenuOpen]);
+
+  useEffect(() => {
+    if (success) {
+      toast({ message: success, variant: 'success' });
+    }
+  }, [success, toast]);
+
+  useEffect(() => {
+    if (error) {
+      toast({ message: error, variant: 'error', duration: 6500 });
+    }
+  }, [error, toast]);
 
   // Access the Telegram context
   const { 
@@ -601,7 +649,13 @@ const FileExplorer = () => {
   const handleDeleteFolder = async (folderName, e) => {
     e.stopPropagation(); // Prevent folder navigation when clicking delete
     
-    if (!window.confirm(`Are you sure you want to delete the folder "${folderName}"?`)) {
+    const ok = await confirm({
+      title: 'Delete folder?',
+      message: deleteFolderConfirmMessage(folderName, isDryModeEnabled),
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) {
       return;
     }
 
@@ -1026,9 +1080,12 @@ const FileExplorer = () => {
         const detail = plan.oversized
           .map((f) => `• ${f.displayName} (${formatByteSize(f.size)})`)
           .join('\n');
-        window.alert(
-          `Upload cancelled.\n\nThe following file(s) exceed Telegram's 2 GB limit:\n\n${detail}`,
-        );
+        await confirm({
+          title: 'Upload cancelled',
+          message: `The following file(s) exceed Telegram's 2 GB limit:\n\n${detail}`,
+          confirmLabel: 'OK',
+          alertOnly: true,
+        });
         setError(plan.message);
       } else {
         setError(plan.message || 'Could not prepare folder upload.');
@@ -1038,9 +1095,11 @@ const FileExplorer = () => {
 
     const collisions = findFolderUploadFileCollisions(plan.structureWithFolders, plan.entries);
     if (collisions.length > 0) {
-      const proceed = window.confirm(
-        `${collisions.length} file(s) already exist in this drive and will be replaced if you continue. Upload anyway?`,
-      );
+      const proceed = await confirm({
+        title: 'Replace existing files?',
+        message: `${collisions.length} file(s) already exist in this drive and will be replaced if you continue.`,
+        confirmLabel: 'Upload anyway',
+      });
       if (!proceed) {
         return;
       }
@@ -1165,7 +1224,12 @@ const FileExplorer = () => {
         if (folderExists) {
           const fileExists = folderExists.files.some((f) => f.filename === file.name);
           if (fileExists) {
-            if (!window.confirm(`File ${file.name} already exists. Do you want to replace it?`)) {
+            const replace = await confirm({
+              title: 'Replace file?',
+              message: `"${file.name}" already exists in this folder.`,
+              confirmLabel: 'Replace',
+            });
+            if (!replace) {
               continue;
             }
           }
@@ -1288,7 +1352,12 @@ const FileExplorer = () => {
       let workingStructure = fileStructure;
       const folderExists = findFolderByPath(workingStructure, currentPath);
       if (folderExists?.files?.some((f) => f.filename === fileName)) {
-        if (!window.confirm(`File ${fileName} already exists. Do you want to replace it?`)) {
+        const replace = await confirm({
+          title: 'Replace file?',
+          message: `"${fileName}" already exists in this folder.`,
+          confirmLabel: 'Replace',
+        });
+        if (!replace) {
           setSuccess(`Sent to Telegram (message ${messageId}); not added to folder index.`);
           return;
         }
@@ -1324,7 +1393,13 @@ const FileExplorer = () => {
   const handleDeleteFile = async (fileName, e) => {
     e.stopPropagation(); // Prevent any parent click events
     
-    if (!window.confirm(`Are you sure you want to delete the file "${fileName}"?`)) {
+    const ok = await confirm({
+      title: 'Delete file?',
+      message: deleteFileConfirmMessage(fileName, isDryModeEnabled),
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) {
       return;
     }
 
@@ -1688,39 +1763,59 @@ const FileExplorer = () => {
           </div>
         )}
 
-        {success && (
-          <div className="success-message">
-            <FaCheck style={{ marginRight: '8px' }} />
-            {success}
-          </div>
-        )}
-        
         <div className="action-buttons">
-          <button 
-            className="upload-button" 
-            onClick={() => fileInputRef.current.click()}
-          >
-            <FaUpload /> Upload Files
-          </button>
+          <div className="upload-menu" ref={uploadMenuRef}>
+            <button
+              type="button"
+              className="upload-button upload-button--primary"
+              disabled={uploading}
+              onClick={() => setUploadMenuOpen((v) => !v)}
+              aria-expanded={uploadMenuOpen}
+              aria-haspopup="menu"
+            >
+              <FaUpload /> Upload <FaChevronDown className="upload-chevron" aria-hidden />
+            </button>
+            {uploadMenuOpen && (
+              <div className="upload-menu-panel" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="upload-menu-item"
+                  onClick={() => {
+                    setUploadMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <FaUpload aria-hidden /> Files
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="upload-menu-item"
+                  disabled={uploading}
+                  onClick={() => {
+                    setUploadMenuOpen(false);
+                    folderInputRef.current?.click();
+                  }}
+                >
+                  <FaFolderPlus aria-hidden /> Folder
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="upload-menu-item"
+                  disabled={uploading}
+                  onClick={() => {
+                    setUploadMenuOpen(false);
+                    handleUploadFromUrl();
+                  }}
+                >
+                  <FaLink aria-hidden /> From URL
+                </button>
+              </div>
+            )}
+          </div>
 
-          <button
-            type="button"
-            className="upload-button"
-            onClick={() => folderInputRef.current?.click()}
-            disabled={uploading}
-          >
-            <FaFolderPlus /> Upload Folder
-          </button>
-
-          <button
-            type="button"
-            className="upload-button"
-            onClick={handleUploadFromUrl}
-            disabled={uploading}
-          >
-            <FaLink /> Upload URL
-          </button>
-          
           <button 
             className="new-folder-button" 
             onClick={handleNewFolderClick}
