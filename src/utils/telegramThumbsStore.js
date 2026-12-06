@@ -2,6 +2,7 @@ import { collectChatHistoryMatches } from './chatHistoryScan';
 import { downloadSmallTelegramFile } from './downloadSmallTelegramFile';
 import { createThumbsBootTimer, thumbsBootLog } from './thumbsBootstrapDebug';
 import {
+  countIndexedDbPostersForChat,
   hydrateIndexedDbFromSqliteThumbs,
   listIndexedDbPostersForChat,
 } from './thumbnailCache';
@@ -541,22 +542,35 @@ function scheduleDeferredIdbHydrate(chatId, slot) {
     return;
   }
   const posterCount = listPosterKeys(slot.db).length;
-  const run = () => {
-    hydrateIndexedDbFromSqliteThumbs(chatId, slot.db, { overwrite: true })
-      .then(() => {
-        createThumbsBootTimer('hydrateIndexedDbFromSqliteThumbs')({
+  const run = async () => {
+    try {
+      const idbCount = await countIndexedDbPostersForChat(chatId);
+      if (idbCount >= posterCount) {
+        thumbsBootLog('hydrateIndexedDbFromSqliteThumbs-skipped', {
+          chatId,
+          idbCount,
           posterCount,
-          deferred: true,
         });
-      })
-      .catch((error) => {
-        console.warn('Deferred thumbs IDB hydrate failed:', error);
+        return;
+      }
+      await hydrateIndexedDbFromSqliteThumbs(chatId, slot.db, { overwrite: true });
+      createThumbsBootTimer('hydrateIndexedDbFromSqliteThumbs')({
+        posterCount,
+        deferred: true,
+        idbCountBefore: idbCount,
       });
+    } catch (error) {
+      console.warn('Deferred thumbs IDB hydrate failed:', error);
+    }
   };
   if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(run, { timeout: 8000 });
+    requestIdleCallback(() => {
+      void run();
+    }, { timeout: 8000 });
   } else {
-    setTimeout(run, 500);
+    setTimeout(() => {
+      void run();
+    }, 500);
   }
 }
 

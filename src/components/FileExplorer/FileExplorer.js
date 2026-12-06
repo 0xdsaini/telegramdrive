@@ -12,6 +12,7 @@ import FileGridItem from './FileGridItem';
 import FolderGridItem from './FolderGridItem';
 import VideoPlayerModal from '../VideoPlayer/VideoPlayerModal';
 import VideoPosterTile from './VideoPosterTile';
+import { warmPosterSessionCacheForMessageIds } from '../../utils/thumbnailCache';
 import { resolveTelegramFile } from '../../utils/telegramFileResolver';
 import { getStreamUrl } from '../../utils/streamUrl';
 import {
@@ -275,6 +276,19 @@ const FileExplorer = () => {
     clearDownloadedFiles,
     isDryModeEnabled
   } = useContext(TelegramContext);
+
+  useEffect(() => {
+    if (!selectedChatId || !currentFolder?.files?.length) {
+      return;
+    }
+    const messageIds = currentFolder.files
+      .filter((f) => isVideoFileName(f.filename) && f.message_id != null)
+      .map((f) => f.message_id);
+    if (!messageIds.length) {
+      return;
+    }
+    void warmPosterSessionCacheForMessageIds(selectedChatId, messageIds);
+  }, [selectedChatId, currentFolder]);
 
   if (fileStructure && isFileStructureLoaded && !initialUrlAppliedRef.current) {
     initialUrlAppliedRef.current = true;
