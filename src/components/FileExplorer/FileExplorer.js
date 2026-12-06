@@ -69,7 +69,7 @@ import UntrackedFilesPanel, { useUntrackedFiles } from './UntrackedFilesPanel';
 import UntrackedFilesToggle from './UntrackedFilesToggle';
 import { useExplorerKeyboardNav } from './useExplorerKeyboardNav';
 import {
-  nextGridVideoFileName,
+  nextGridStreamableFileName,
   shouldClearExplorerGridSelection,
 } from '../../utils/explorerKeyboardNav';
 import { isDesktopFinePointer } from '../../utils/deviceInput';
@@ -1757,7 +1757,7 @@ const FileExplorer = () => {
   const handleAutoplayNext = useCallback(() => {
     const playingName = streamPlayer.title;
     if (!playingName || !currentFolder) return;
-    const nextName = nextGridVideoFileName(currentFolder, playingName);
+    const nextName = nextGridStreamableFileName(currentFolder, playingName);
     if (nextName) {
       void openStreamForFile(nextName, null);
     }

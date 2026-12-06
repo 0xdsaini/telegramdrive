@@ -1,4 +1,4 @@
-import { isVideoFileName } from './mimeTypes';
+import { isStreamableMediaFileName } from './mimeTypes';
 
 const FOCUSABLE_FORM_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON']);
 
@@ -35,8 +35,8 @@ export function buildExplorerGridItems(currentFolder) {
   return items;
 }
 
-/** Next video filename after `currentFileName` in explorer grid order (folders included). */
-export function nextGridVideoFileName(currentFolder, currentFileName) {
+/** Next streamable media file after `currentFileName` in explorer grid order (folders included). */
+export function nextGridStreamableFileName(currentFolder, currentFileName) {
   if (!currentFolder || !currentFileName) return null;
   const items = buildExplorerGridItems(currentFolder);
   const currentIdx = items.findIndex(
@@ -45,7 +45,7 @@ export function nextGridVideoFileName(currentFolder, currentFileName) {
   if (currentIdx < 0) return null;
   for (let i = currentIdx + 1; i < items.length; i += 1) {
     const item = items[i];
-    if (item.type === 'file' && isVideoFileName(item.name)) {
+    if (item.type === 'file' && isStreamableMediaFileName(item.name)) {
       return item.name;
     }
   }

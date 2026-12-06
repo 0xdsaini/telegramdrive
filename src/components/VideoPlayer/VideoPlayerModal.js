@@ -1440,7 +1440,7 @@ const VideoPlayerModal = ({
         <>
           <li className="yt-player-settings-menu-divider" role="separator" />
           <li className="yt-player-settings-menu-heading" role="presentation">
-            Autoplay next
+            Autoplay next track
           </li>
           <li role="none">
             <button
