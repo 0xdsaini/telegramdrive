@@ -4,7 +4,9 @@ import FileExplorer from './components/FileExplorer/FileExplorer';
 import FileExplorerHeader from './components/FileExplorer/FileExplorerHeader';
 import Auth from './components/Auth/Auth';
 import TelegramMessenger from './components/TelegramMessenger/TelegramMessenger';
+import AppBootScreen from './components/AppBootScreen/AppBootScreen';
 import { TelegramProvider, useTelegram } from './context/TelegramContext';
+import { getAppPhase } from './utils/appPhase';
 import { redirectToAppBaseIfNeeded } from './utils/appBasePath';
 import {
   parseExplorerUrlFromLocation,
@@ -18,13 +20,15 @@ import MobileReloadDebugPanel from './components/Debug/MobileReloadDebugPanel';
 
 // Component to handle app-level effects
 const AppContent = () => {
-  const { 
-    clearDownloadedFiles, 
-    isConnected, 
+  const {
+    clearDownloadedFiles,
+    isConnected,
     selectedChatId,
+    selectedChatName,
     isFileStructureLoaded,
     isThumbsStoreLoaded,
     telegramClient,
+    clientStatus,
   } = useTelegram();
   
   // Set up event listener to clear files on page refresh/close
@@ -90,49 +94,61 @@ const AppContent = () => {
     };
   }, [telegramClient]);
   
-  // Determine what to render based on authentication state
-  const isAuthenticated = isConnected && selectedChatId;
-  const isAppReady =
-    isAuthenticated && isFileStructureLoaded && isThumbsStoreLoaded;
+  const phase = getAppPhase({
+    clientStatus,
+    isConnected,
+    selectedChatId,
+    isFileStructureLoaded,
+    isThumbsStoreLoaded,
+  });
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (phase !== 'sign_in' && phase !== 'pick_group') {
       return;
     }
     const explorerPath = parseExplorerUrlFromLocation();
     if (explorerPath !== '/') {
       rememberPendingExplorerPath(window.location.pathname);
     }
-  }, [isAuthenticated]);
-  
-  // Show the hidden TelegramMessenger component for handling Telegram API interactions
-  // This component will be invisible but still functional
-  const renderHiddenTelegramMessenger = () => (
-    <div style={{ display: 'none' }}>
-      <TelegramMessenger />
-    </div>
-  );
-  
+  }, [phase]);
+
+  const renderMain = () => {
+    switch (phase) {
+      case 'connecting':
+        return (
+          <AppBootScreen mode="connecting" driveName={selectedChatName || undefined} />
+        );
+      case 'sign_in':
+      case 'pick_group':
+        return <Auth />;
+      case 'syncing':
+        return (
+          <AppBootScreen
+            mode="syncing"
+            driveName={selectedChatName || undefined}
+            detail={
+              !isFileStructureLoaded ? 'Loading folders…' : 'Loading previews…'
+            }
+          />
+        );
+      case 'drive':
+      default:
+        return (
+          <div className="file-explorer-container">
+            <FileExplorerHeader />
+            <FileExplorer />
+          </div>
+        );
+    }
+  };
+
   return (
     <div className="app-container">
       <MobileReloadDebugPanel />
-      {renderHiddenTelegramMessenger()}
-      
-      {!isAuthenticated ? (
-        <Auth />
-      ) : !isAppReady ? (
-        <div className="app-bootstrap-loading" role="status" aria-live="polite">
-          <p className="app-bootstrap-loading-title">Syncing from Telegram…</p>
-          <p className="app-bootstrap-loading-detail">
-            {!isFileStructureLoaded ? 'Loading metadata…' : 'Loading thumbnails…'}
-          </p>
-        </div>
-      ) : (
-        <div className="file-explorer-container">
-          <FileExplorerHeader />
-          <FileExplorer />
-        </div>
-      )}
+      <div style={{ display: 'none' }}>
+        <TelegramMessenger />
+      </div>
+      {renderMain()}
     </div>
   );
 };

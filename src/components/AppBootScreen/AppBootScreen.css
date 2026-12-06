@@ -1,0 +1,124 @@
+.app-boot-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: #f5f7fa;
+}
+
+.app-boot-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.5rem;
+  background: #fff;
+  border-bottom: 1px solid #e9ecef;
+}
+
+.app-boot-logo {
+  display: block;
+}
+
+.app-boot-brand {
+  font-weight: 600;
+  color: #0088cc;
+  font-size: 1.05rem;
+}
+
+.app-boot-drive {
+  margin-left: auto;
+  font-size: 0.9rem;
+  color: #64748b;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-boot-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 3rem 1.5rem 2rem;
+  text-align: center;
+}
+
+.app-boot-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #e2e8f0;
+  border-top-color: #0088cc;
+  border-radius: 50%;
+  animation: app-boot-spin 0.8s linear infinite;
+  margin-bottom: 1.25rem;
+}
+
+@keyframes app-boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-boot-spinner {
+    animation: none;
+    border-top-color: #0088cc;
+  }
+}
+
+.app-boot-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.app-boot-detail {
+  margin: 0.35rem 0 0;
+  font-size: 0.95rem;
+  color: #64748b;
+}
+
+.app-boot-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 1rem;
+  width: 100%;
+  max-width: 720px;
+  margin-top: 2.5rem;
+}
+
+.app-boot-skeleton-tile {
+  background: #fff;
+  border-radius: 10px;
+  padding: 1rem;
+  border: 1px solid #e9ecef;
+}
+
+.app-boot-skeleton-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: app-boot-shimmer 1.2s ease-in-out infinite;
+  margin: 0 auto 0.75rem;
+}
+
+.app-boot-skeleton-line {
+  height: 10px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  width: 70%;
+  margin: 0 auto;
+}
+
+@keyframes app-boot-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
