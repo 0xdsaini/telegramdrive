@@ -126,6 +126,8 @@ const VideoPlayerModal = ({
   audioOnly = false,
   subtitleVttText = null,
   playerOnly = false,
+  playMediaChatId = null,
+  playMediaMessageId = null,
 }) => {
   const stageRef = useRef(null);
   const videoRef = useRef(null);
@@ -537,31 +539,42 @@ const VideoPlayerModal = ({
   const handleVideoContextMenu = useCallback(
     (e) => {
       e.preventDefault();
-      if (IS_COARSE_POINTER || !streamUrl || !isStreamUrl(streamUrl)) {
+      const canOpenPlayMedia =
+        (playMediaChatId != null && playMediaMessageId != null)
+        || (streamUrl && isStreamUrl(streamUrl));
+      if (IS_COARSE_POINTER || !canOpenPlayMedia) {
         return;
       }
       e.stopPropagation();
       setShowSettings(false);
       setVideoContextMenu({ x: e.clientX, y: e.clientY });
     },
-    [streamUrl],
+    [streamUrl, playMediaChatId, playMediaMessageId],
   );
+
+  const canOpenInNewTab =
+    (playMediaChatId != null && playMediaMessageId != null)
+    || (streamUrl && isStreamUrl(streamUrl));
 
   const handleOpenInNewTab = useCallback(() => {
     setVideoContextMenu(null);
-    const info = parseStreamUrlInfo(streamUrl);
-    if (info?.messageId != null && info?.chatId != null) {
+    const streamInfo = parseStreamUrlInfo(streamUrl);
+    const chatId = playMediaChatId ?? streamInfo?.chatId;
+    const messageId = playMediaMessageId ?? streamInfo?.messageId;
+    if (chatId != null && messageId != null) {
       openPlayMediaInNewTab({
-        chatId: info.chatId,
-        messageId: info.messageId,
-        title: info.fileName || title,
+        chatId,
+        messageId,
+        title: streamInfo?.fileName || title,
       });
       return;
     }
-    if (!playerOnly) {
-      window.open(window.location.href, '_blank', 'noopener,noreferrer');
-    }
-  }, [streamUrl, title, playerOnly]);
+    streamDebugError(
+      'video',
+      'open in new tab: missing chatId/messageId',
+      new Error('missing play media ids'),
+    );
+  }, [streamUrl, title, playMediaChatId, playMediaMessageId]);
 
   const handleVideoTouchStart = useCallback(
     (e) => {
@@ -1720,6 +1733,18 @@ const VideoPlayerModal = ({
                 </button>
                 {showSettings ? renderSettingsMenu('') : null}
               </div>
+
+              {canOpenInNewTab && !playerOnly ? (
+                <button
+                  type="button"
+                  className="yt-player-btn"
+                  onClick={handleOpenInNewTab}
+                  aria-label="Open in new tab"
+                  title="Open in new tab"
+                >
+                  <FaExternalLinkAlt />
+                </button>
+              ) : null}
 
               <button
                 type="button"

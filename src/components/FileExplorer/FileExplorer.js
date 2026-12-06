@@ -67,6 +67,7 @@ import UntrackedFilesToggle from './UntrackedFilesToggle';
 import { useExplorerKeyboardNav } from './useExplorerKeyboardNav';
 import { shouldClearExplorerGridSelection } from '../../utils/explorerKeyboardNav';
 import { isDesktopFinePointer } from '../../utils/deviceInput';
+import { buildPlayMediaPageUrl, openPlayMediaInNewTab } from '../../utils/playMediaUrl';
 import {
   parseExplorerUrlFromLocation,
   buildExplorerBrowserPathname,
@@ -88,6 +89,8 @@ const CLOSED_STREAM_PLAYER = {
   fileId: null,
   audioOnly: false,
   subtitleVttText: null,
+  chatId: null,
+  messageId: null,
 };
 
 // (function() {
@@ -1463,6 +1466,8 @@ const FileExplorer = () => {
           fileId: null,
           audioOnly: isAudioFileName(fileName),
           subtitleVttText: null,
+          chatId: selectedChatId,
+          messageId: fileEntry.message_id,
         });
 
         const [resolved] = await Promise.all([
@@ -1531,6 +1536,8 @@ const FileExplorer = () => {
           fileId: resolved.fileId,
           audioOnly,
           subtitleVttText: null,
+          chatId: selectedChatId,
+          messageId: resolved.messageId,
         });
 
         if (sidecarEntry && !audioOnly) {
@@ -1858,10 +1865,27 @@ const FileExplorer = () => {
                     keyboardSelected={keyboardSelected}
                     onSelect={() => setSelectedIndex(index)}
                     onPlay={handleStreamPlay}
-                    fileHref={
-                      isStreamable
-                        ? buildExplorerBrowserPathname(currentPath, file.filename)
+                    onOpenInNewTab={
+                      isStreamable && file.message_id && selectedChatId
+                        ? () => {
+                            openPlayMediaInNewTab({
+                              chatId: selectedChatId,
+                              messageId: file.message_id,
+                              title: file.filename,
+                            });
+                          }
                         : undefined
+                    }
+                    fileHref={
+                      isStreamable && file.message_id && selectedChatId
+                        ? buildPlayMediaPageUrl({
+                            chatId: selectedChatId,
+                            messageId: file.message_id,
+                            title: file.filename,
+                          })
+                        : isStreamable
+                          ? buildExplorerBrowserPathname(currentPath, file.filename)
+                          : undefined
                     }
                     onDownload={handleDownloadFile}
                     onRename={handleRenameFile}
@@ -1891,6 +1915,8 @@ const FileExplorer = () => {
         streamUrl={streamPlayer.url}
         audioOnly={streamPlayer.audioOnly}
         subtitleVttText={streamPlayer.subtitleVttText}
+        playMediaChatId={streamPlayer.chatId}
+        playMediaMessageId={streamPlayer.messageId}
         preparePlayback={preparePlayback}
         onClose={() => {
           urlWriteModeRef.current = 'replace';
