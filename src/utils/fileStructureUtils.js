@@ -2,6 +2,8 @@
  * Utility functions for managing file structure in Telegram messages
  */
 
+import { compareFinderName } from './finderNameSort';
+
 /** Root folder stable id (compact integer in metadata JSON). */
 export const ROOT_FOLDER_ID = 1;
 
@@ -150,6 +152,22 @@ export const mergeFileStructures = (remote, local, options = {}) => {
       if (file?.filename) fileMap.set(file.filename, { ...file });
     }
 
+    const mergedFiles = [];
+    const mergedFileNames = new Set();
+    for (const file of localFolder.files || []) {
+      if (!file?.filename || !fileMap.has(file.filename)) {
+        continue;
+      }
+      mergedFiles.push(fileMap.get(file.filename));
+      mergedFileNames.add(file.filename);
+    }
+    for (const file of remoteFolder.files || []) {
+      if (!file?.filename || mergedFileNames.has(file.filename) || !fileMap.has(file.filename)) {
+        continue;
+      }
+      mergedFiles.push(fileMap.get(file.filename));
+    }
+
     const mergedSubfolders = [];
 
     if (localMembershipWins) {
@@ -205,7 +223,7 @@ export const mergeFileStructures = (remote, local, options = {}) => {
       ...localFolder,
       id: pickFolderId(remoteFolder, localFolder) ?? remoteFolder.id ?? localFolder.id,
       name: pickFolderName(remoteFolder, localFolder) ?? remoteFolder.name,
-      files: Array.from(fileMap.values()),
+      files: mergedFiles,
       subfolders: mergedSubfolders,
     };
   };
@@ -690,5 +708,33 @@ export const moveFile = (fileStructure, sourcePath, filename, destPath) => {
   // Remove from source
   sourceFolder.files = sourceFolder.files.filter(f => f.filename !== filename);
   
+  return fileStructure;
+};
+
+/**
+ * Sort subfolders and files in one folder (Finder-style name order). Mutates arrays in place.
+ * @param {Object} fileStructure
+ * @param {string} folderPath
+ * @returns {Object}
+ */
+export const sortFolderChildren = (fileStructure, folderPath) => {
+  const folder = findFolderByPath(fileStructure, folderPath);
+  if (!folder) {
+    console.error(`Folder not found: ${folderPath}`);
+    return fileStructure;
+  }
+
+  if (Array.isArray(folder.subfolders) && folder.subfolders.length > 1) {
+    folder.subfolders = [...folder.subfolders].sort((a, b) =>
+      compareFinderName(a.name, b.name),
+    );
+  }
+
+  if (Array.isArray(folder.files) && folder.files.length > 1) {
+    folder.files = [...folder.files].sort((a, b) =>
+      compareFinderName(a.filename, b.filename),
+    );
+  }
+
   return fileStructure;
 };

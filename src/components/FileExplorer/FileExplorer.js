@@ -7,7 +7,7 @@ import React, {
   useCallback,
 } from 'react';
 import './FileExplorer.css';
-import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink, FaTimes } from 'react-icons/fa';
+import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink, FaTimes, FaSortAlphaDown } from 'react-icons/fa';
 import FileGridItem from './FileGridItem';
 import FolderGridItem from './FolderGridItem';
 import VideoPlayerModal from '../VideoPlayer/VideoPlayerModal';
@@ -62,6 +62,7 @@ import {
   deleteFile,
   moveFile,
   renameFile,
+  sortFolderChildren,
 } from '../../utils/fileStructureUtils';
 import { TelegramContext } from '../../context/TelegramContext';
 import UntrackedFilesPanel, { useUntrackedFiles } from './UntrackedFilesPanel';
@@ -665,6 +666,66 @@ const FileExplorer = () => {
     } catch (error) {
       console.error('Failed to rename file:', error);
       setError(`Failed to rename file: ${error.message}`);
+    }
+  };
+
+  const handleSortCurrentFolderByName = async () => {
+    try {
+      setError(null);
+      setSuccess(null);
+
+      if (!isConnected || !telegramClient) {
+        setError('Not connected to Telegram. Please authenticate first.');
+        return;
+      }
+
+      if (!selectedChatId) {
+        setError('No chat group selected. Please select a chat group first.');
+        return;
+      }
+
+      const folder = findFolderByPath(fileStructure, currentPath);
+      if (!folder) {
+        setError(`Folder not found: ${currentPath}`);
+        return;
+      }
+
+      const orderBefore = JSON.stringify({
+        subfolders: (folder.subfolders || []).map((f) => f.name),
+        files: (folder.files || []).map((f) => f.filename),
+      });
+
+      sortFolderChildren(fileStructure, currentPath);
+
+      const orderAfter = JSON.stringify({
+        subfolders: (folder.subfolders || []).map((f) => f.name),
+        files: (folder.files || []).map((f) => f.filename),
+      });
+
+      if (orderBefore === orderAfter) {
+        setSuccess('Folder is already sorted by name');
+        return;
+      }
+
+      setCurrentFolder({
+        ...folder,
+        subfolders: folder.subfolders,
+        files: folder.files,
+      });
+
+      const saved = await window.updateTelegramFileStructure(
+        { ...fileStructure },
+        EXPLORER_METADATA_SAVE,
+      );
+      if (!saved) {
+        setError('Failed to save sort order to metadata');
+        return;
+      }
+
+      setSuccess('Sorted by name');
+    } catch (sortError) {
+      console.error('Failed to sort folder:', sortError);
+      setError(sortError.message || 'Failed to sort folder');
     }
   };
 
@@ -1856,6 +1917,16 @@ const FileExplorer = () => {
             onClick={handleNewFolderClick}
           >
             <FaFolder /> New Folder
+          </button>
+
+          <button
+            type="button"
+            className="upload-button sort-by-name-button"
+            onClick={() => void handleSortCurrentFolderByName()}
+            disabled={uploading}
+            title="Sort items in this folder by name (like Finder)"
+          >
+            <FaSortAlphaDown /> Sort by name
           </button>
           
           <UntrackedFilesToggle
