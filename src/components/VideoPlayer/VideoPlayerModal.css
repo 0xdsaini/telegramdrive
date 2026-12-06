@@ -652,7 +652,6 @@
   border-radius: 8px;
   z-index: 3;
   pointer-events: auto;
-  user-select: text;
   word-break: break-word;
 }
 

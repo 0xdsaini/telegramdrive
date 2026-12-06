@@ -474,8 +474,6 @@
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   height: 42px;
   vertical-align: middle;
-  user-select: none;
-  -webkit-user-select: none;
   /* line-height: normal; */
 }
 
@@ -609,8 +607,6 @@
   border-radius: 0.75rem;
   cursor: pointer;
   transition: all 0.2s ease;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 .parent-folder-drop-area:hover {
@@ -736,8 +732,6 @@
   min-height: 220px;
   display: flex;
   flex-direction: column;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 .untracked-files-header {
