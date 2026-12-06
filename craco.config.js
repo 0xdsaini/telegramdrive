@@ -1,5 +1,32 @@
 const webpack = require('webpack');
 
+function excludeNodeModulesFromSourceMapLoader(rules) {
+  for (const rule of rules) {
+    if (rule.oneOf) {
+      excludeNodeModulesFromSourceMapLoader(rule.oneOf);
+      continue;
+    }
+    const uses = rule.use
+      ? Array.isArray(rule.use)
+        ? rule.use
+        : [rule.use]
+      : [];
+    const usesSourceMapLoader = uses.some((use) => {
+      const loader = typeof use === 'string' ? use : use.loader;
+      return typeof loader === 'string' && loader.includes('source-map-loader');
+    });
+    if (!usesSourceMapLoader) {
+      continue;
+    }
+    const prev = rule.exclude;
+    rule.exclude = prev
+      ? Array.isArray(prev)
+        ? [...prev, /node_modules/]
+        : [prev, /node_modules/]
+      : /node_modules/;
+  }
+}
+
 module.exports = {
   webpack: {
     configure: (config) => {
@@ -34,6 +61,11 @@ module.exports = {
           fullySpecified: false,
         },
       });
+      excludeNodeModulesFromSourceMapLoader(config.module.rules);
+      config.ignoreWarnings = [
+        ...(config.ignoreWarnings || []),
+        /Failed to parse source map/,
+      ];
       return config;
     },
   },

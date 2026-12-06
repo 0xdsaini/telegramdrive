@@ -86,57 +86,53 @@ export async function uploadBrowserFileWithSession(session, file, opts = {}) {
   const delta = partActiveDelta(partSize);
   const { scheduler, senders } = session;
 
-  let completedParts = 0;
-  let doneBytes = 0;
+  const uploadProgress = { doneBytes: 0 };
   const reportProgress = () => {
     if (!onProgress) return;
     onProgress({
-      done: doneBytes,
+      done: uploadProgress.doneBytes,
       total: size,
       fileName: name,
-      ratio: size ? doneBytes / size : 1,
+      ratio: size ? uploadProgress.doneBytes / size : 1,
     });
   };
   reportProgress();
 
-  const partPromises = [];
-  for (let partIndex = 0; partIndex < partCount; partIndex++) {
+  const partPromises = Array.from({ length: partCount }, (_, partIndex) => {
     const begin = partIndex * partSize;
     const end = Math.min(begin + partSize, size);
     const sender = senders[partIndex % senders.length];
-    partPromises.push(
-      scheduler.schedule(delta, async () => {
-        throwIfAborted(signal);
-        let bytes;
-        if (size === 0) {
-          bytes = Buffer.alloc(0);
-        } else if (prefetchBuffer && end <= prefetchBuffer.byteLength) {
-          bytes = Buffer.from(prefetchBuffer.slice(begin, end));
-        } else {
-          const blobSlice = file.slice(begin, end);
-          bytes = Buffer.from(await blobSlice.arrayBuffer());
-        }
+    const partLength = end - begin;
+    return scheduler.schedule(delta, async () => {
+      throwIfAborted(signal);
+      let bytes;
+      if (size === 0) {
+        bytes = Buffer.alloc(0);
+      } else if (prefetchBuffer && end <= prefetchBuffer.byteLength) {
+        bytes = Buffer.from(prefetchBuffer.slice(begin, end));
+      } else {
+        const blobSlice = file.slice(begin, end);
+        bytes = Buffer.from(await blobSlice.arrayBuffer());
+      }
 
-        const request = isLarge
-          ? new Api.upload.SaveBigFilePart({
-              fileId,
-              filePart: partIndex,
-              fileTotalParts: partCount,
-              bytes,
-            })
-          : new Api.upload.SaveFilePart({
-              fileId,
-              filePart: partIndex,
-              bytes,
-            });
+      const request = isLarge
+        ? new Api.upload.SaveBigFilePart({
+            fileId,
+            filePart: partIndex,
+            fileTotalParts: partCount,
+            bytes,
+          })
+        : new Api.upload.SaveFilePart({
+            fileId,
+            filePart: partIndex,
+            bytes,
+          });
 
-        await invokeUploadPart(client, sender, request);
-        completedParts += 1;
-        doneBytes = Math.min(completedParts * partSize, size);
-        reportProgress();
-      }),
-    );
-  }
+      await invokeUploadPart(client, sender, request);
+      uploadProgress.doneBytes = Math.min(uploadProgress.doneBytes + partLength, size);
+      reportProgress();
+    });
+  });
 
   await Promise.all(partPromises);
 

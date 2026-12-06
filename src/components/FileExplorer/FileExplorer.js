@@ -1681,7 +1681,6 @@ const FileExplorer = () => {
       isConnected,
       selectedChatId,
       telegramClient,
-      updateFileStructure,
       captureExplorerScroll,
       clearSidecarSubtitleState,
     ],

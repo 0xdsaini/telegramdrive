@@ -15,12 +15,16 @@ describe('transferAbort', () => {
     const ac = new AbortController();
     ac.abort();
     expect(() => throwIfAborted(ac.signal)).toThrow(createTransferAbortError());
+    let thrown;
     try {
       throwIfAborted(ac.signal);
     } catch (err) {
-      expect(err.name).toBe('AbortError');
-      expect(err.message).toBe(TRANSFER_ABORTED);
+      thrown = err;
     }
+    expect(thrown).toMatchObject({
+      name: 'AbortError',
+      message: TRANSFER_ABORTED,
+    });
   });
 
   it('isTransferAbortError recognizes AbortError and message', () => {
