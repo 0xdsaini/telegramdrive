@@ -41,6 +41,21 @@ export default function PlayerApp() {
   }, []);
 
   useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'hidden') {
+        return;
+      }
+      document.querySelectorAll('video').forEach((el) => {
+        if (!el.paused) {
+          el.pause();
+        }
+      });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
     if (!playSpec) {
       setPhase('error');
       setError('Invalid video link. Open a video from your Telegram Drive tab.');

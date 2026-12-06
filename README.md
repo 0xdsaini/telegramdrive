@@ -84,6 +84,7 @@ Telegram Drive works best with a **supergroup**. A normal small group hits limit
 | What you see | What to try |
 | --- | --- |
 | Video will not play | Refresh the page; open the site from the full link above (not a shortened URL). |
+| Multiple tabs / AUTH_KEY_DUPLICATED | Use **one** tab for folders (Drive). Open extra videos via **Open in new tab** (lightweight `?playmedia=` player). Keep that Drive tab open while players stream. |
 | Stuck on “Syncing from Telegram…” | Check internet; make sure you picked the right group and you can send messages there. |
 | Login fails | Use `+` and country code; request a new code. |
 | File still visible in Telegram after delete | **Dry Mode** is keeping the chat message; turn Dry Mode off when you want the message removed too. |
@@ -97,6 +98,7 @@ Telegram Drive works best with a **supergroup**. A normal small group hits limit
 | Folders | Create, rename, move, delete folders; bookmark a folder via the browser address bar | Paths sync to the URL (`explorerUrl`) |
 | Upload & download | Files go to your group; downloads pull from Telegram | Indexed in metadata; bodies are Telegram documents |
 | Video playback | YouTube-style player in the browser | Progressive streaming via service worker + TDLib/MTProto |
+| Many videos in tabs | **Open in new tab** from the player | Player URL `?playmedia=&chat=`; one Drive tab owns Telegram; players are lightweight |
 | Thumbnails | Video cards show preview images when possible | Telegram thumbs, local cache (SQLite in browser), or captured from stream |
 | Untracked scan | Find videos already in the chat that are not in your folders yet | Chat history scan vs folder tree |
 | Dry Mode | Deletes update folders first; chat messages can stay until you change the setting | Default **on** |

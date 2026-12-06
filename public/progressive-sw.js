@@ -601,8 +601,12 @@ self.addEventListener('message', (event) => {
   }
   if (event.data?.type === 'UNREGISTER_GRAM_LEADER') {
     const source = event.source;
-    if (source && 'id' in source && source.id === gramLeaderClientId) {
-      swDebug('lifecycle', 'UNREGISTER_GRAM_LEADER', { clientId: gramLeaderClientId });
+    const sourceId = source && 'id' in source ? source.id : null;
+    if (!gramLeaderClientId || sourceId === gramLeaderClientId || sourceId == null) {
+      swDebug('lifecycle', 'UNREGISTER_GRAM_LEADER', {
+        clientId: gramLeaderClientId,
+        sourceId,
+      });
       gramLeaderClientId = null;
     }
     return;

@@ -1,6 +1,4 @@
 import { getAppBasePath, redirectToAppBaseIfNeeded } from './appBasePath';
-import { requestMtprotoFilePart, cancelMtprotoFilePartRequests } from '../mtproto/requestFilePartMtproto';
-import { DOWNLOAD_WORKERS } from '../mtproto/downloadConcurrency';
 import { syncStreamSwDebugFlag } from './appDebug';
 import { streamDebug, streamDebugError } from './streamDebug';
 import { isNoSwReloadEnabled, recordDebugEvent } from './reloadDebug';
@@ -10,7 +8,15 @@ let activeClient = null;
 let registrationRef = null;
 export const STREAM_SW_REV = 14;
 let streamBridgeHostEnabled = false;
-let partRequestsInflight = 0;
+/** @type {Promise<typeof import('./streamBridgeHost')> | null} */
+let streamBridgeHostModule = null;
+
+function loadStreamBridgeHost() {
+  if (!streamBridgeHostModule) {
+    streamBridgeHostModule = import('./streamBridgeHost');
+  }
+  return streamBridgeHostModule;
+}
 /** Avoid back-to-back full prepare (Play click + modal open both used to call this). */
 const PREPARE_RECENT_MS = 45_000;
 let lastPrepareAt = 0;
@@ -76,6 +82,7 @@ function postToController(message) {
 
 export function enableStreamBridgeHost() {
   streamBridgeHostEnabled = true;
+  loadStreamBridgeHost();
 }
 
 export function disableStreamBridgeHost() {
@@ -358,56 +365,6 @@ export function toggleStreamInUse(url, inUse) {
   postToController({ type: 'toggleStreamInUse', url, inUse });
 }
 
-async function handleStreamRequest(event) {
-  const { payload } = event.data;
-  const port = event.ports?.[0];
-
-  streamDebug('bridge', 'STREAM_REQUEST_PART received', payload);
-
-  if (!port) {
-    streamDebugError('bridge', 'STREAM_REQUEST_PART missing MessagePort', event.data);
-    return;
-  }
-  if (!payload) {
-    port.postMessage({ error: 'Missing payload' });
-    return;
-  }
-  if (!activeClient?._gram) {
-    streamDebugError('bridge', 'STREAM_REQUEST_PART: MTProto client not set', payload);
-    port.postMessage({ error: 'Telegram client not ready' });
-    return;
-  }
-
-  const { fileId, size, offset, limit, messageId, chatId } = payload;
-  const t0 = performance.now();
-  const gram = activeClient._gram;
-  (async () => {
-    partRequestsInflight += 1;
-    try {
-      const bytes = await requestMtprotoFilePart(gram, fileId, size, offset, limit, {
-        messageId,
-        chatId,
-      });
-      const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      streamDebug('bridge', 'STREAM_REQUEST_PART OK', {
-        fileId,
-        offset,
-        limit,
-        byteLength: buffer.byteLength,
-        ms: Math.round(performance.now() - t0),
-        inflight: partRequestsInflight,
-        workers: DOWNLOAD_WORKERS,
-      });
-      port.postMessage({ bytes: buffer }, [buffer]);
-    } catch (error) {
-      streamDebugError('bridge', 'STREAM_REQUEST_PART failed', error);
-      port.postMessage({ error: error.message || String(error) });
-    } finally {
-      partRequestsInflight = Math.max(0, partRequestsInflight - 1);
-    }
-  })();
-}
-
 export function setStreamBridgeClient(telegramClient) {
   activeClient = telegramClient;
   streamDebug('bridge', 'setStreamBridgeClient', { ready: !!telegramClient });
@@ -536,14 +493,18 @@ async function ensureStreamBridgeRegistered({ host = streamBridgeHostEnabled } =
         if (!streamBridgeHostEnabled) {
           return;
         }
-        handleStreamRequest(event);
+        loadStreamBridgeHost().then((host) => {
+          host.handleStreamRequestHost(event, () => activeClient);
+        });
       }
       if (event.data?.type === 'STREAM_CANCEL_PARTS') {
         if (!streamBridgeHostEnabled) {
           return;
         }
         streamDebug('bridge', 'STREAM_CANCEL_PARTS', { fileId: event.data.fileId });
-        cancelMtprotoFilePartRequests(event.data.fileId);
+        loadStreamBridgeHost().then((host) => {
+          host.cancelStreamPartsHost(event.data.fileId);
+        });
       }
       if (event.data?.type === 'STREAM_DEBUG_RELAY') {
         streamDebug(`sw:${event.data.stage}`, event.data.msg, event.data.extra);

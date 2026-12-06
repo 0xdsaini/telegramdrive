@@ -14,6 +14,24 @@ import {
 } from '../utils/streamBridge';
 import { startLeaderRpcServer, stopLeaderRpcServer } from './leaderRpc';
 
+const LEADER_HEARTBEAT_MS = 4000;
+let leaderHeartbeatTimer = null;
+
+function startLeaderHeartbeat() {
+  stopLeaderHeartbeat();
+  notifyServiceWorkerGramLeader(true);
+  leaderHeartbeatTimer = setInterval(() => {
+    notifyServiceWorkerGramLeader(true);
+  }, LEADER_HEARTBEAT_MS);
+}
+
+function stopLeaderHeartbeat() {
+  if (leaderHeartbeatTimer) {
+    clearInterval(leaderHeartbeatTimer);
+    leaderHeartbeatTimer = null;
+  }
+}
+
 function displayNameFromMessage(message, fallback = 'video') {
   const doc = message?.content?.document;
   const name = doc?.file_name || doc?.document?.file_name;
@@ -35,7 +53,7 @@ export function startGramLeaderSession(telegramClient) {
   stopGramLeaderSession();
   enableStreamBridgeHost();
   setStreamBridgeClient(telegramClient);
-  notifyServiceWorkerGramLeader(true);
+  startLeaderHeartbeat();
 
   startLeaderRpcServer(async (type, payload) => {
     if (type === 'PING') {
@@ -82,6 +100,7 @@ export function startGramLeaderSession(telegramClient) {
 }
 
 export function stopGramLeaderSession() {
+  stopLeaderHeartbeat();
   stopLeaderRpcServer();
   disableStreamBridgeHost();
   clearServiceWorkerGramLeader();

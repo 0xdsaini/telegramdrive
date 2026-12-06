@@ -2,6 +2,7 @@ import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions';
 import { TELEGRAM_API_ID, TELEGRAM_API_HASH } from '../components/TelegramMessenger/constants';
 import { createTdlibCompatShim } from './tdlibCompatShim';
+import { isAuthKeyDuplicatedError } from '../utils/gramErrors';
 
 const SESSION_KEY = 'gramjs_string_session';
 
@@ -27,7 +28,17 @@ export async function createGramTelegramClient() {
     if (s) localStorage.setItem(SESSION_KEY, s);
   };
 
-  await gram.connect();
+  try {
+    await gram.connect();
+  } catch (error) {
+    if (isAuthKeyDuplicatedError(error)) {
+      clearGramSession();
+      throw new Error(
+        'Telegram session conflict (AUTH_KEY_DUPLICATED). Use one Drive tab only; close other tabs, refresh, and sign in again.',
+      );
+    }
+    throw error;
+  }
 
   const compat = createTdlibCompatShim(gram, {
     apiId,

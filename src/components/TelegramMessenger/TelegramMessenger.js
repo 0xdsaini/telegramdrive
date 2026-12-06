@@ -1,5 +1,6 @@
 import { TELEGRAM_API_ID, TELEGRAM_API_HASH } from './constants';
-import { createGramTelegramClient } from '../../mtproto/gramTelegramClient';
+import { createGramTelegramClient, clearGramSession } from '../../mtproto/gramTelegramClient';
+import { isAuthKeyDuplicatedError } from '../../utils/gramErrors';
 import { startGramLeaderSession, stopGramLeaderSession } from '../../session/gramLeader';
 import {
   createEmptyFileStructure,
@@ -403,6 +404,12 @@ const TelegramMessenger = () => {
   // Initialize MTProto (GramJS) with TDLib-compat shim for the rest of the app
   useEffect(() => {
     let cancelled = false;
+    let releaseGramLock = () => {};
+
+    const waitForGramLockRelease = () =>
+      new Promise((resolve) => {
+        releaseGramLock = resolve;
+      });
 
     const initializeData = async () => {
       if (!clientRef.current) return;
@@ -526,14 +533,40 @@ const TelegramMessenger = () => {
         }
       } catch (error) {
         console.error('GramJS init error:', error);
-        setStatus(`Error: ${error.message || 'Failed to initialize MTProto client'}`);
+        if (isAuthKeyDuplicatedError(error)) {
+          clearGramSession();
+          setStatus(
+            'Session conflict: use one Drive tab, close other tabs, then refresh and sign in.',
+          );
+        } else {
+          setStatus(`Error: ${error.message || 'Failed to initialize MTProto client'}`);
+        }
       }
     };
 
-    initGram();
+    const runGramLifecycle = async () => {
+      await initGram();
+      if (!cancelled) {
+        await waitForGramLockRelease();
+      }
+    };
+
+    const startGramLifecycle = () => {
+      if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+        navigator.locks.request('telegramdrive-gram', runGramLifecycle).catch((lockErr) => {
+          console.error('Gram lock error:', lockErr);
+          setStatus(`Error: ${lockErr.message || 'Could not acquire Telegram session lock'}`);
+        });
+      } else {
+        runGramLifecycle();
+      }
+    };
+
+    startGramLifecycle();
 
     return () => {
       cancelled = true;
+      releaseGramLock();
       stopGramLeaderSession();
       const gram = clientRef.current?._gram;
       clientRef.current = null;
