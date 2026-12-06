@@ -1,6 +1,6 @@
 import { getCachedPoster, deleteCachedPoster } from './thumbnailCache';
 import { isTrustedPosterSource } from './posterSources';
-import { whenThumbsStorePendingWork } from './telegramThumbsStore';
+import { whenThumbsStoreLocalReady } from './telegramThumbsStore';
 
 import { DOWNLOAD_WORKERS } from '../mtproto/downloadConcurrency';
 
@@ -91,7 +91,7 @@ export async function resolveVideoPoster(telegramClient, chatId, messageId) {
     };
   }
 
-  await whenThumbsStorePendingWork(chatId);
+  await whenThumbsStoreLocalReady(chatId);
 
   const cached = await getCachedPoster(chatId, messageId);
   if (cached?.blob) {

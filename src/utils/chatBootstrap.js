@@ -1,5 +1,5 @@
 /**
- * Ordered chat boot: (1) metadata.json, (2) thumbs.db, then the rest of the app.
+ * Chat boot: block on metadata.json only; thumbs.db loads in the background (#80).
  */
 
 import { loadSqlModule } from './thumbsDbSql';
@@ -8,7 +8,7 @@ import { createThumbsBootTimer, thumbsBootLog } from './thumbsBootstrapDebug';
 
 /**
  * @param {object} params
- * @param {() => Promise<void>} params.loadMetadata — must finish before thumbs
+ * @param {() => Promise<void>} params.loadMetadata — must finish before UI leaves syncing
  * @param {object} params.client — TDLib client
  * @param {number} params.chatId
  */
@@ -17,7 +17,7 @@ export async function runChatStorageBootstrap({ loadMetadata, client, chatId }) 
     return { posterCount: 0 };
   }
 
-  const wasmReady = loadSqlModule().catch((error) => {
+  loadSqlModule().catch((error) => {
     console.warn('sql.js preload failed (will retry with thumbs load):', error);
   });
 
@@ -25,10 +25,15 @@ export async function runChatStorageBootstrap({ loadMetadata, client, chatId }) 
   await loadMetadata();
   metadataDone({ chatId });
 
-  await wasmReady;
-  thumbsBootLog('chatBootstrap-thumbs-start', { chatId });
+  thumbsBootLog('chatBootstrap-thumbs-start', { chatId, background: true });
   const thumbsDone = createThumbsBootTimer('chatBootstrap-thumbs');
-  const result = await ensureTelegramThumbsStore(client, chatId);
-  thumbsDone({ posterCount: result.posterCount, chatId });
-  return result;
+  ensureTelegramThumbsStore(client, chatId)
+    .then((result) => {
+      thumbsDone({ posterCount: result.posterCount, chatId, background: true });
+    })
+    .catch((error) => {
+      thumbsDone({ chatId, error: error?.message || String(error), background: true });
+      console.warn('Background thumbs bootstrap failed:', error);
+    });
+  return { posterCount: 0, background: true };
 }

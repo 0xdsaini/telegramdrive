@@ -6,6 +6,21 @@ import { subscribePlaybackIdle } from '../../utils/streamBridge';
 import { formatVideoDuration } from '../../utils/mimeTypes';
 import { THUMBS_STORE_UPDATED_EVENT } from '../../utils/telegramThumbsStore';
 
+function scheduleBackgroundWork(fn) {
+  if (typeof requestIdleCallback === 'function') {
+    return requestIdleCallback(fn, { timeout: 5000 });
+  }
+  return setTimeout(fn, 400);
+}
+
+function cancelBackgroundWork(handle) {
+  if (typeof cancelIdleCallback === 'function' && typeof handle === 'number') {
+    cancelIdleCallback(handle);
+    return;
+  }
+  clearTimeout(handle);
+}
+
 const VideoPosterTile = ({
   telegramClient,
   chatId,
@@ -21,6 +36,7 @@ const VideoPosterTile = ({
   const [durationSec, setDurationSec] = useState(null);
   const [failed, setFailed] = useState(false);
   const [isBackfilling, setIsBackfilling] = useState(false);
+  const backfillIdleRef = useRef(null);
   const [visible, setVisible] = useState(false);
   const [backfillPass, setBackfillPass] = useState(0);
 
@@ -97,29 +113,41 @@ const VideoPosterTile = ({
         }
 
         if (fileName) {
-          setIsBackfilling(true);
           setFailed(false);
-          const backfill = await captureVideoPosterFromStream(
-            telegramClient,
-            chatId,
-            messageId,
-            fileName,
-          );
-          if (cancelled) {
-            return;
-          }
-          if (backfill.posterBlob) {
-            applyPosterBlob(
-              backfill.posterBlob,
-              backfill.durationSec ?? resolved.durationSec,
-            );
-          } else if (backfill.skipped) {
-            setFailed(false);
-          } else {
-            setPosterUrl(null);
-            setFailed(true);
-          }
-          setIsBackfilling(false);
+          backfillIdleRef.current = scheduleBackgroundWork(() => {
+            if (cancelled) {
+              return;
+            }
+            setIsBackfilling(true);
+            captureVideoPosterFromStream(telegramClient, chatId, messageId, fileName)
+              .then((backfill) => {
+                if (cancelled) {
+                  return;
+                }
+                if (backfill.posterBlob) {
+                  applyPosterBlob(
+                    backfill.posterBlob,
+                    backfill.durationSec ?? resolved.durationSec,
+                  );
+                } else if (backfill.skipped) {
+                  setFailed(false);
+                } else {
+                  setPosterUrl(null);
+                  setFailed(true);
+                }
+              })
+              .catch(() => {
+                if (!cancelled) {
+                  setPosterUrl(null);
+                  setFailed(true);
+                }
+              })
+              .finally(() => {
+                if (!cancelled) {
+                  setIsBackfilling(false);
+                }
+              });
+          });
           return;
         }
 
@@ -136,6 +164,10 @@ const VideoPosterTile = ({
 
     return () => {
       cancelled = true;
+      if (backfillIdleRef.current != null) {
+        cancelBackgroundWork(backfillIdleRef.current);
+        backfillIdleRef.current = null;
+      }
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
@@ -162,11 +194,6 @@ const VideoPosterTile = ({
         >
           {!interactive && !compact && (
             <FaPlay className="video-poster-placeholder-icon" />
-          )}
-          {isBackfilling && !compact && (
-            <span className="video-poster-loading-label">
-              {interactive ? 'Loading preview…' : 'Generating…'}
-            </span>
           )}
         </div>
       )}

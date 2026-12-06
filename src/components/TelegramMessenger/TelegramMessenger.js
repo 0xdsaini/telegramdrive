@@ -379,8 +379,7 @@ const TelegramMessenger = () => {
       return;
     }
     const generation = (bootstrapGenerationRef.current += 1);
-    setIsThumbsStoreLoaded(false);
-    const thumbsUiWait = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const bootWait = typeof performance !== 'undefined' ? performance.now() : Date.now();
     try {
       await runChatStorageBootstrap({
         loadMetadata: findMessageId,
@@ -388,9 +387,9 @@ const TelegramMessenger = () => {
         chatId: selectedChatId,
       });
       debugLog(
-        '[thumbs-boot] ui-ready',
+        '[chat-boot] drive-ready (metadata only)',
         Math.round(
-          (typeof performance !== 'undefined' ? performance.now() : Date.now()) - thumbsUiWait,
+          (typeof performance !== 'undefined' ? performance.now() : Date.now()) - bootWait,
         ),
         'ms',
       );
@@ -471,7 +470,6 @@ const TelegramMessenger = () => {
         startGramLeaderSession(clientRef.current);
       }
       await initializeData();
-      findMessageId();
       if (selectedChatId) {
         runChatBootstrap();
       }

@@ -63,6 +63,28 @@ function evictOldest(store, removeCount) {
  * @returns {Promise<{ blob: Blob, durationSec: number|null, source: string }|null>}
  */
 export async function getCachedPoster(chatId, messageId) {
+  const key = cacheKey(chatId, messageId);
+  const record = await withStore('readonly', (store) =>
+    new Promise((resolve, reject) => {
+      const req = store.get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    }),
+  );
+
+  if (record?.blob) {
+    const now = Date.now();
+    await withStore('readwrite', (store) => {
+      store.put({ ...record, accessedAt: now });
+    });
+
+    return {
+      blob: record.blob,
+      durationSec: record.durationSec ?? null,
+      source: record.source || 'cache',
+    };
+  }
+
   const client = typeof window !== 'undefined' ? window.tdClient : null;
   if (client) {
     const { ensureTelegramThumbsStore, getPosterFromThumbsDb, isThumbsStoreReady } =
@@ -84,28 +106,6 @@ export async function getCachedPoster(chatId, messageId) {
         source: fromThumbsDb.source || 'thumbs-db',
       };
     }
-  }
-
-  const key = cacheKey(chatId, messageId);
-  const record = await withStore('readonly', (store) =>
-    new Promise((resolve, reject) => {
-      const req = store.get(key);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    }),
-  );
-
-  if (record?.blob) {
-    const now = Date.now();
-    await withStore('readwrite', (store) => {
-      store.put({ ...record, accessedAt: now });
-    });
-
-    return {
-      blob: record.blob,
-      durationSec: record.durationSec ?? null,
-      source: record.source || 'cache',
-    };
   }
 
   return null;

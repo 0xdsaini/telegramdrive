@@ -26,7 +26,6 @@ const AppContent = () => {
     selectedChatId,
     selectedChatName,
     isFileStructureLoaded,
-    isThumbsStoreLoaded,
     telegramClient,
     clientStatus,
   } = useTelegram();
@@ -99,7 +98,6 @@ const AppContent = () => {
     isConnected,
     selectedChatId,
     isFileStructureLoaded,
-    isThumbsStoreLoaded,
   });
 
   useEffect(() => {
@@ -126,9 +124,7 @@ const AppContent = () => {
           <AppBootScreen
             mode="syncing"
             driveName={selectedChatName || undefined}
-            detail={
-              !isFileStructureLoaded ? 'Loading folders…' : 'Loading previews…'
-            }
+            detail="Loading folders…"
           />
         );
       case 'drive':

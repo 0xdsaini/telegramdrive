@@ -8,7 +8,6 @@ export function getAppPhase({
   isConnected,
   selectedChatId,
   isFileStructureLoaded,
-  isThumbsStoreLoaded,
 }) {
   if (clientStatus === 'connecting') {
     return 'connecting';
@@ -19,7 +18,7 @@ export function getAppPhase({
   if (!selectedChatId) {
     return 'pick_group';
   }
-  if (!isFileStructureLoaded || !isThumbsStoreLoaded) {
+  if (!isFileStructureLoaded) {
     return 'syncing';
   }
   return 'drive';

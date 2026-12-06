@@ -3,7 +3,6 @@ import { getAppPhase } from './appPhase';
 describe('getAppPhase', () => {
   const readyFlags = {
     isFileStructureLoaded: true,
-    isThumbsStoreLoaded: true,
   };
 
   it('shows connecting while client boots', () => {
@@ -35,7 +34,6 @@ describe('getAppPhase', () => {
         isConnected: true,
         selectedChatId: 1,
         isFileStructureLoaded: false,
-        isThumbsStoreLoaded: true,
       }),
     ).toBe('syncing');
   });

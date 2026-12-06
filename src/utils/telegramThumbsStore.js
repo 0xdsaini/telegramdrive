@@ -31,7 +31,8 @@ function notifyThumbsStoreUpdated(chatId) {
   );
 }
 
-export async function whenThumbsStorePendingWork(chatId) {
+/** Wait until local cache + sqlite are ready (no Telegram download). */
+export async function whenThumbsStoreLocalReady(chatId) {
   const slot = stores.get(chatId);
   if (!slot) {
     return;
@@ -39,7 +40,13 @@ export async function whenThumbsStorePendingWork(chatId) {
   if (slot.loadPromise) {
     await slot.loadPromise.catch(() => {});
   }
-  if (slot.remoteRefreshPromise) {
+}
+
+/** Wait for local load and any in-flight remote thumbs.db refresh (sync/upload paths). */
+export async function whenThumbsStorePendingWork(chatId) {
+  await whenThumbsStoreLocalReady(chatId);
+  const slot = stores.get(chatId);
+  if (slot?.remoteRefreshPromise) {
     await slot.remoteRefreshPromise.catch(() => {});
   }
 }
