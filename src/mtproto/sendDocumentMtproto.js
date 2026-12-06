@@ -17,6 +17,7 @@ export async function sendDocumentMtproto(gram, chatId, file, opts = {}) {
     uploadSession,
     prefetchBuffer,
     thumbPrefetchBuffer,
+    signal,
   } = opts;
 
   const uploadOpts = {
@@ -24,6 +25,7 @@ export async function sendDocumentMtproto(gram, chatId, file, opts = {}) {
     fileName: file.name,
     uploadSession,
     prefetchBuffer,
+    signal,
   };
 
   const fileHandle = await uploadBrowserFileMtproto(gram, file, uploadOpts);
@@ -38,6 +40,7 @@ export async function sendDocumentMtproto(gram, chatId, file, opts = {}) {
       fileName: thumbFile.name,
       uploadSession,
       prefetchBuffer: thumbPrefetchBuffer,
+      signal,
     });
   }
 

@@ -7,7 +7,7 @@ import React, {
   useCallback,
 } from 'react';
 import './FileExplorer.css';
-import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink } from 'react-icons/fa';
+import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink, FaTimes } from 'react-icons/fa';
 import FileGridItem from './FileGridItem';
 import FolderGridItem from './FolderGridItem';
 import VideoPlayerModal from '../VideoPlayer/VideoPlayerModal';
@@ -49,6 +49,7 @@ import {
 } from '../../utils/streamBridge';
 import { requestTdlibFilePart } from '../../utils/tdlibFilePartReader';
 import { downloadTelegramFileWithStreaming } from '../../utils/streamingDownload';
+import { abortable, isTransferAbortError } from '../../utils/transferAbort';
 import {
   createEmptyFileStructure,
   findFolderByPath,
@@ -181,6 +182,10 @@ const FileExplorer = () => {
   const [success, setSuccess] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(null);
+  const uploadAbortRef = useRef(null);
+  const downloadAbortRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [streamPlayer, setStreamPlayer] = useState({ ...CLOSED_STREAM_PLAYER });
   const urlSuppressRef = useRef(false);
@@ -192,6 +197,28 @@ const FileExplorer = () => {
   const explorerContentRef = useRef(null);
   const explorerScrollSnapshotRef = useRef(null);
   const [showDesktopNavChrome, setShowDesktopNavChrome] = useState(() => isDesktopFinePointer());
+
+  const beginUploadAbort = useCallback(() => {
+    uploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
+    return controller;
+  }, []);
+
+  const cancelActiveUpload = useCallback(() => {
+    uploadAbortRef.current?.abort();
+  }, []);
+
+  const beginDownloadAbort = useCallback(() => {
+    downloadAbortRef.current?.abort();
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    return controller;
+  }, []);
+
+  const cancelActiveDownload = useCallback(() => {
+    downloadAbortRef.current?.abort();
+  }, []);
 
   const clearSidecarSubtitleState = useCallback(() => {
     setStreamPlayer((prev) => (
@@ -1092,6 +1119,7 @@ const FileExplorer = () => {
     setError(null);
     setSuccess(null);
     setUploading(true);
+    const uploadAbort = beginUploadAbort();
 
     let workingStructure = plan.structureWithFolders;
     const folderLabel =
@@ -1115,6 +1143,11 @@ const FileExplorer = () => {
       }
       if (batchItems.length === 0) {
         setError('No files to upload in this folder.');
+        setUploading(false);
+        setUploadProgress(null);
+        if (uploadAbortRef.current === uploadAbort) {
+          uploadAbortRef.current = null;
+        }
         return;
       }
 
@@ -1123,10 +1156,11 @@ const FileExplorer = () => {
       );
       await window.updateTelegramFileStructure(workingStructure, { localOnly: true });
 
-      const { uploaded, total, errors } = await runBatchDocumentUpload({
+      const { uploaded, total, errors, aborted } = await runBatchDocumentUpload({
         telegramClient,
         chatId: selectedChatId,
         items: batchItems,
+        signal: uploadAbort.signal,
         saveMetadata: (structure, opts) =>
           window.updateTelegramFileStructure(structure, {
             ...opts,
@@ -1153,16 +1187,20 @@ const FileExplorer = () => {
         },
       });
 
-      if (errors.length > 0) {
+      if (aborted) {
+        setSuccess(
+          uploaded > 0
+            ? `Upload cancelled (${uploaded}/${total} file(s) already uploaded).`
+            : 'Upload cancelled.',
+        );
+      } else if (errors.length > 0) {
         const first = errors[0];
         setError(
           `Failed to upload ${first.item?.displayName || first.item?.key}: ${
             first.error?.message || 'Unknown error'
           }`,
         );
-      }
-
-      if (uploaded === total) {
+      } else if (uploaded === total) {
         setSuccess(
           `Uploaded folder ${folderLabel} (${uploaded} file(s)) under ${currentPath === '/' ? 'Home' : currentPath}.`,
         );
@@ -1170,15 +1208,23 @@ const FileExplorer = () => {
         setSuccess(`Partial upload: ${uploaded}/${total} file(s) in folder ${folderLabel}.`);
       }
     } catch (error) {
-      console.error('Failed to upload folder:', error);
-      setError(`Failed to upload folder: ${error.message || 'Unknown error'}`);
+      if (isTransferAbortError(error)) {
+        setSuccess('Upload cancelled.');
+      } else {
+        console.error('Failed to upload folder:', error);
+        setError(`Failed to upload folder: ${error.message || 'Unknown error'}`);
+      }
     } finally {
       setUploading(false);
       setUploadProgress(null);
+      if (uploadAbortRef.current === uploadAbort) {
+        uploadAbortRef.current = null;
+      }
     }
   };
   
   const uploadFiles = async (filesToUpload) => {
+    let uploadAbort = null;
     try {
       if (!isConnected || !telegramClient) {
         setError('Not connected to Telegram. Please authenticate first.');
@@ -1200,6 +1246,7 @@ const FileExplorer = () => {
       setError(null);
       setSuccess(null);
       setUploading(true);
+      uploadAbort = beginUploadAbort();
       let workingStructure = fileStructure;
 
       const batchItems = [];
@@ -1235,13 +1282,17 @@ const FileExplorer = () => {
 
       if (batchItems.length === 0) {
         setUploading(false);
+        if (uploadAbortRef.current === uploadAbort) {
+          uploadAbortRef.current = null;
+        }
         return;
       }
 
-      const { uploaded, total, errors } = await runBatchDocumentUpload({
+      const { uploaded, total, errors, aborted } = await runBatchDocumentUpload({
         telegramClient,
         chatId: selectedChatId,
         items: batchItems,
+        signal: uploadAbort.signal,
         saveMetadata: (structure, opts) =>
           window.updateTelegramFileStructure(structure, {
             ...opts,
@@ -1258,7 +1309,13 @@ const FileExplorer = () => {
         },
       });
 
-      if (errors.length > 0) {
+      if (aborted) {
+        setSuccess(
+          uploaded > 0
+            ? `Upload cancelled (${uploaded}/${total} file(s) already uploaded).`
+            : 'Upload cancelled.',
+        );
+      } else if (errors.length > 0) {
         const first = errors[0];
         setError(
           `Failed to upload ${first.item?.displayName || first.item?.key}: ${
@@ -1268,14 +1325,19 @@ const FileExplorer = () => {
       } else if (uploaded === total) {
         setSuccess(`Successfully uploaded ${uploaded} file(s).`);
       }
-
-      setUploading(false);
-      setUploadProgress(null);
     } catch (error) {
-      console.error('Failed to upload files:', error);
-      setError('Failed to upload files: ' + error.message);
+      if (isTransferAbortError(error)) {
+        setSuccess('Upload cancelled.');
+      } else {
+        console.error('Failed to upload files:', error);
+        setError('Failed to upload files: ' + error.message);
+      }
+    } finally {
       setUploading(false);
       setUploadProgress(null);
+      if (uploadAbort && uploadAbortRef.current === uploadAbort) {
+        uploadAbortRef.current = null;
+      }
     }
   };
 
@@ -1314,13 +1376,13 @@ const FileExplorer = () => {
     setUploading(true);
     setUploadProgress(null);
     setSuccess('Telegram is fetching the file from URL...');
+    const uploadAbort = beginUploadAbort();
 
     try {
       const gram = telegramClient._gram;
-      const { message, rewritten, rewriteNote } = await sendDocumentFromUrlMtproto(
-        gram,
-        selectedChatId,
-        url.trim(),
+      const { message, rewritten, rewriteNote } = await abortable(
+        sendDocumentFromUrlMtproto(gram, selectedChatId, url.trim()),
+        uploadAbort.signal,
       );
       const messageId =
         typeof message.id === 'bigint' ? Number(message.id) : Number(message.id);
@@ -1348,17 +1410,24 @@ const FileExplorer = () => {
           : `Uploaded from URL: ${fileName}`,
       );
     } catch (error) {
-      console.error('Failed to upload from URL:', error);
-      const detail = error.message || 'Unknown error';
-      setError(
-        /WEBPAGE_CURL_FAILED/i.test(detail)
-          ? `URL upload failed: Telegram could not fetch that URL (${detail}). `
-            + 'Some hosts (e.g. GitHub raw) block Telegram; try jsDelivr (cdn.jsdelivr.net/gh/…) or a direct file CDN.'
-          : `URL upload failed: ${detail}`,
-      );
+      if (isTransferAbortError(error)) {
+        setSuccess('URL upload cancelled.');
+      } else {
+        console.error('Failed to upload from URL:', error);
+        const detail = error.message || 'Unknown error';
+        setError(
+          /WEBPAGE_CURL_FAILED/i.test(detail)
+            ? `URL upload failed: Telegram could not fetch that URL (${detail}). `
+              + 'Some hosts (e.g. GitHub raw) block Telegram; try jsDelivr (cdn.jsdelivr.net/gh/…) or a direct file CDN.'
+            : `URL upload failed: ${detail}`,
+        );
+      }
     } finally {
       setUploading(false);
       setUploadProgress(null);
+      if (uploadAbortRef.current === uploadAbort) {
+        uploadAbortRef.current = null;
+      }
     }
   };
 
@@ -1639,6 +1708,7 @@ const FileExplorer = () => {
 
   const handleDownloadFile = async (fileName, e) => {
     e?.stopPropagation?.();
+    let downloadAbort = null;
 
     try {
       if (!isConnected || !telegramClient) {
@@ -1663,7 +1733,10 @@ const FileExplorer = () => {
       }
 
       setError(null);
-      setSuccess(`Downloading ${fileName}…`);
+      setSuccess(null);
+      downloadAbort = beginDownloadAbort();
+      setDownloading(true);
+      setDownloadProgress({ fileName, pct: 0 });
 
       const resolved = await resolveTelegramFile(
         telegramClient,
@@ -1684,14 +1757,25 @@ const FileExplorer = () => {
           chatId: selectedChatId,
         },
         {
-          onProgress: (pct) => setSuccess(`Downloading ${fileName}… ${pct}%`),
+          signal: downloadAbort.signal,
+          onProgress: (pct) => setDownloadProgress({ fileName, pct }),
         },
       );
 
       setSuccess(`Downloaded ${fileName} successfully`);
     } catch (error) {
-      console.error('Failed to download file:', error);
-      setError(`Failed to download file: ${error.message}`);
+      if (isTransferAbortError(error)) {
+        setSuccess(`Download of ${fileName} cancelled.`);
+      } else {
+        console.error('Failed to download file:', error);
+        setError(`Failed to download file: ${error.message}`);
+      }
+    } finally {
+      setDownloading(false);
+      setDownloadProgress(null);
+      if (downloadAbort && downloadAbortRef.current === downloadAbort) {
+        downloadAbortRef.current = null;
+      }
     }
   };
 
@@ -1785,15 +1869,26 @@ const FileExplorer = () => {
             <div className="upload-progress-panel" role="status" aria-live="polite">
               {uploadProgress ? (
                 <>
-                  <div className="upload-progress-label">
-                    {uploadProgress.batchTotal
-                      ? `(${uploadProgress.batchIndex}/${uploadProgress.batchTotal}) `
-                      : ''}
-                    {uploadProgress.fileName}
-                    {' · '}
-                    {Math.round((uploadProgress.ratio ?? 0) * 100)}%
-                    {' · '}
-                    {formatByteSize(uploadProgress.done)} / {formatByteSize(uploadProgress.total)}
+                  <div className="upload-progress-header">
+                    <div className="upload-progress-label">
+                      {uploadProgress.batchTotal
+                        ? `(${uploadProgress.batchIndex}/${uploadProgress.batchTotal}) `
+                        : ''}
+                      {uploadProgress.fileName}
+                      {' · '}
+                      {Math.round((uploadProgress.ratio ?? 0) * 100)}%
+                      {' · '}
+                      {formatByteSize(uploadProgress.done)} / {formatByteSize(uploadProgress.total)}
+                    </div>
+                    <button
+                      type="button"
+                      className="transfer-cancel-button"
+                      onClick={cancelActiveUpload}
+                      aria-label="Cancel upload"
+                      title="Cancel upload"
+                    >
+                      <FaTimes aria-hidden />
+                    </button>
                   </div>
                   <div className="upload-progress-track">
                     <div
@@ -1803,11 +1898,50 @@ const FileExplorer = () => {
                   </div>
                 </>
               ) : (
-                <div className="loading-indicator">
-                  <div className="spinner"></div>
-                  Preparing upload…
+                <div className="upload-progress-header">
+                  <div className="loading-indicator upload-progress-preparing">
+                    <div className="spinner" />
+                    Preparing upload…
+                  </div>
+                  <button
+                    type="button"
+                    className="transfer-cancel-button"
+                    onClick={cancelActiveUpload}
+                    aria-label="Cancel upload"
+                    title="Cancel upload"
+                  >
+                    <FaTimes aria-hidden />
+                  </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {downloading && (
+            <div className="upload-progress-panel" role="status" aria-live="polite">
+              <div className="upload-progress-header">
+                <div className="upload-progress-label">
+                  {downloadProgress?.fileName || 'Download'}
+                  {downloadProgress?.pct != null ? ` · ${downloadProgress.pct}%` : ' · Starting…'}
+                </div>
+                <button
+                  type="button"
+                  className="transfer-cancel-button"
+                  onClick={cancelActiveDownload}
+                  aria-label="Cancel download"
+                  title="Cancel download"
+                >
+                  <FaTimes aria-hidden />
+                </button>
+              </div>
+              <div className="upload-progress-track">
+                <div
+                  className="upload-progress-fill"
+                  style={{
+                    width: `${Math.min(100, Math.round(downloadProgress?.pct ?? 0))}%`,
+                  }}
+                />
+              </div>
             </div>
           )}
           

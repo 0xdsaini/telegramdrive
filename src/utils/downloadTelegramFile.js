@@ -1,6 +1,7 @@
 import { downloadSmallTelegramFile } from './downloadSmallTelegramFile';
 import { requestTdlibFilePart } from './tdlibFilePartReader';
 import { mimeTypeFromFileName } from './mimeTypes';
+import { throwIfAborted } from './transferAbort';
 
 const LARGE_FILE_CHUNK = 1024 * 1024;
 const SMALL_FILE_MAX_BYTES = 50 * 1024 * 1024;
@@ -18,7 +19,7 @@ function maxWaitMsForSize(size) {
 export async function downloadTelegramFileAsBlob(
   client,
   { fileId, size, fileName },
-  { onProgress } = {},
+  { onProgress, signal } = {},
 ) {
   if (!client?.send) {
     throw new Error('Telegram client is not ready');
@@ -53,6 +54,7 @@ export async function downloadTelegramFileAsBlob(
   const parts = [];
   let offset = 0;
   while (offset < totalSize) {
+    throwIfAborted(signal);
     const limit = Math.min(LARGE_FILE_CHUNK, totalSize - offset);
     if (onProgress) {
       onProgress(Math.min(99, Math.round((offset / totalSize) * 100)));

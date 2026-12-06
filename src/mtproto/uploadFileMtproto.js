@@ -10,6 +10,7 @@ import {
   createUploadBatchSession,
   closeUploadBatchSession,
 } from './uploadBatchSession';
+import { throwIfAborted } from '../utils/transferAbort';
 
 export { createUploadBatchSession, closeUploadBatchSession } from './uploadBatchSession';
 
@@ -72,7 +73,7 @@ export async function uploadBrowserFileWithSession(session, file, opts = {}) {
   if (!session || session.closed) {
     throw new Error('Upload session is not active');
   }
-  const { onProgress, fileName: nameOverride, prefetchBuffer } = opts;
+  const { onProgress, fileName: nameOverride, prefetchBuffer, signal } = opts;
   const client = session.client;
   const name =
     nameOverride
@@ -105,6 +106,7 @@ export async function uploadBrowserFileWithSession(session, file, opts = {}) {
     const sender = senders[partIndex % senders.length];
     partPromises.push(
       scheduler.schedule(delta, async () => {
+        throwIfAborted(signal);
         let bytes;
         if (size === 0) {
           bytes = Buffer.alloc(0);
@@ -160,16 +162,32 @@ export async function uploadBrowserFileWithSession(session, file, opts = {}) {
  * @returns {Promise<Api.InputFile | Api.InputFileBig>}
  */
 export async function uploadBrowserFileMtproto(client, file, opts = {}) {
-  const { uploadSession, activeLimit = REGULAR_UPLOAD_ACTIVE_LIMIT, onProgress, fileName } =
-    opts;
+  const {
+    uploadSession,
+    activeLimit = REGULAR_UPLOAD_ACTIVE_LIMIT,
+    onProgress,
+    fileName,
+    signal,
+    prefetchBuffer,
+  } = opts;
 
   if (uploadSession && !uploadSession.closed) {
-    return uploadBrowserFileWithSession(uploadSession, file, { onProgress, fileName });
+    return uploadBrowserFileWithSession(uploadSession, file, {
+      onProgress,
+      fileName,
+      signal,
+      prefetchBuffer,
+    });
   }
 
   const session = await createUploadBatchSession(client, { activeLimit });
   try {
-    return await uploadBrowserFileWithSession(session, file, { onProgress, fileName });
+    return await uploadBrowserFileWithSession(session, file, {
+      onProgress,
+      fileName,
+      signal,
+      prefetchBuffer,
+    });
   } finally {
     await closeUploadBatchSession(session);
   }

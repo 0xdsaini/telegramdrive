@@ -5,7 +5,9 @@ import { streamDebug, streamDebugError } from './streamDebug';
 import { requestMtprotoFilePart } from '../mtproto/requestFilePartMtproto';
 import { requestTdlibFilePart } from './tdlibFilePartReader';
 import { DOWNLOAD_WORKERS, runWithWorkerPool } from '../mtproto/downloadConcurrency';
+import { cancelMtprotoFilePartRequests } from '../mtproto/requestFilePartMtproto';
 import { downloadTelegramFileAsBlob, triggerBrowserFileDownload } from './downloadTelegramFile';
+import { isTransferAbortError, throwIfAborted } from './transferAbort';
 
 const PART_SIZE = 512 * 1024;
 
@@ -68,6 +70,7 @@ async function pipePartsToServiceWorker(
   { fileId, size, messageId, chatId },
   downloadId,
   onProgress,
+  signal,
 ) {
   const parts = [];
   for (let offset = 0; offset < size; offset += PART_SIZE) {
@@ -106,6 +109,7 @@ async function pipePartsToServiceWorker(
   await runWithWorkerPool(
     parts,
     async (part) => {
+      throwIfAborted(signal);
       const bytes = await fetchPart(
         client,
         fileId,
@@ -122,6 +126,7 @@ async function pipePartsToServiceWorker(
       await drainInOrder();
     },
     DOWNLOAD_WORKERS,
+    signal,
   );
 
   await drainChain;
@@ -136,7 +141,7 @@ async function pipePartsToServiceWorker(
 export async function streamingDownloadToDisc(
   client,
   { fileId, size, fileName, mimeType, messageId, chatId },
-  { onProgress } = {},
+  { onProgress, signal } = {},
 ) {
   if (!client?.send) {
     throw new Error('Telegram client is not ready');
@@ -181,12 +186,20 @@ export async function streamingDownloadToDisc(
       { fileId, size, messageId, chatId },
       downloadId,
       onProgress,
+      signal,
     );
     postToServiceWorker({ type: 'SW_DOWNLOAD_FINALIZE', id: downloadId });
     onProgress?.(100);
     streamDebug('download', 'complete', { downloadId, fileName });
   } catch (error) {
     streamDebugError('download', 'failed', error);
+    if (client?._gram && fileId != null) {
+      try {
+        cancelMtprotoFilePartRequests(fileId);
+      } catch {
+        /* ignore */
+      }
+    }
     try {
       postToServiceWorker({ type: 'SW_DOWNLOAD_CANCEL', id: downloadId });
     } catch {
@@ -206,16 +219,19 @@ export async function streamingDownloadToDisc(
 export async function downloadTelegramFileWithStreaming(
   client,
   fileParams,
-  { onProgress } = {},
+  { onProgress, signal } = {},
 ) {
   try {
-    await streamingDownloadToDisc(client, fileParams, { onProgress });
+    await streamingDownloadToDisc(client, fileParams, { onProgress, signal });
   } catch (error) {
+    if (isTransferAbortError(error)) {
+      throw error;
+    }
     if (error?.message !== 'STREAM_SW_UNAVAILABLE' && isStreamServiceWorkerControlling()) {
       throw error;
     }
     streamDebug('download', 'fallback to blob', { reason: error?.message });
-    const blob = await downloadTelegramFileAsBlob(client, fileParams, { onProgress });
+    const blob = await downloadTelegramFileAsBlob(client, fileParams, { onProgress, signal });
     triggerBrowserFileDownload(blob, fileParams.fileName);
   }
 }

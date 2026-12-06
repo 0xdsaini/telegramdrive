@@ -7,6 +7,7 @@ import {
 } from '../mtproto/uploadBatchSession';
 import { prefetchFileBuffer } from '../mtproto/uploadFileMtproto';
 import { sendDocumentMtproto } from '../mtproto/sendDocumentMtproto';
+import { isTransferAbortError, throwIfAborted } from './transferAbort';
 
 /** @typedef {{ file: File, key: string, displayName?: string, meta?: unknown }} BatchUploadItem */
 
@@ -51,6 +52,7 @@ export async function prepareUploadThumb(file) {
  * @param {(structure: object, item: BatchUploadItem, messageId: number) => object} [params.onUploadSuccess]
  * @param {number} [params.metadataFlushEvery] 0 = end only
  * @param {(count: number, total: number) => void} [params.onCount]
+ * @param {AbortSignal} [params.signal]
  */
 export async function runBatchDocumentUpload({
   telegramClient,
@@ -63,6 +65,7 @@ export async function runBatchDocumentUpload({
   onUploadSuccess,
   metadataFlushEvery = DEFAULT_METADATA_FLUSH_EVERY,
   onCount,
+  signal,
 }) {
   const gram = telegramClient?._gram;
   if (!gram) {
@@ -72,10 +75,12 @@ export async function runBatchDocumentUpload({
     return { uploaded: 0, total: 0, errors: [] };
   }
 
+  throwIfAborted(signal);
   const session = await createUploadBatchSession(gram);
   const total = items.length;
   let uploaded = 0;
   const errors = [];
+  let aborted = false;
 
   /** @type {Map<number, Promise<{ thumb: File | null, posterBlob?: Blob, buffer: ArrayBuffer | null, thumbBuffer: ArrayBuffer | null }>>} */
   const prefetchByIndex = new Map();
@@ -138,6 +143,7 @@ export async function runBatchDocumentUpload({
   };
 
   const uploadOne = async (index) => {
+    throwIfAborted(signal);
     const item = items[index];
     schedulePrefetch(index + prefetchHorizon);
 
@@ -154,6 +160,7 @@ export async function runBatchDocumentUpload({
         prefetchBuffer: prepared.buffer,
         thumbPrefetchBuffer: prepared.thumbBuffer,
         thumb: prepared.thumb,
+        signal,
         onProgress: (p) => {
           onProgress?.({
             ...p,
@@ -198,6 +205,10 @@ export async function runBatchDocumentUpload({
 
       return { ok: true, index, messageId: numericId, item };
     } catch (err) {
+      if (isTransferAbortError(err)) {
+        aborted = true;
+        throw err;
+      }
       console.error(`Batch upload failed for ${item.key}:`, err);
       errors.push({ index, item, error: err });
       return { ok: false, index, error: err, item };
@@ -206,6 +217,10 @@ export async function runBatchDocumentUpload({
 
   const worker = async (taskQueue) => {
     while (taskQueue.length > 0) {
+      throwIfAborted(signal);
+      if (aborted) {
+        break;
+      }
       const index = taskQueue.shift();
       if (index === undefined) {
         break;
@@ -216,22 +231,30 @@ export async function runBatchDocumentUpload({
 
   const taskQueue = items.map((_, i) => i);
   const workerCount = Math.min(Math.max(1, concurrency), total);
-  await Promise.all(Array.from({ length: workerCount }, () => worker(taskQueue)));
 
-  await metadataTail;
-  await structureChain;
+  try {
+    await Promise.all(Array.from({ length: workerCount }, () => worker(taskQueue)));
+    await metadataTail;
+    await structureChain;
 
-  if (saveMetadata && getStructure) {
-    const finalStructure = getStructure();
-    await saveMetadata(finalStructure, {
-      skipRemoteFetch: false,
-      skipEditReturnDelay: true,
-      uploadSession: session,
-      bulk: true,
-    });
+    if (saveMetadata && getStructure) {
+      const finalStructure = getStructure();
+      await saveMetadata(finalStructure, {
+        skipRemoteFetch: false,
+        skipEditReturnDelay: true,
+        uploadSession: session,
+        bulk: true,
+      });
+    }
+  } catch (err) {
+    if (isTransferAbortError(err)) {
+      aborted = true;
+    } else {
+      throw err;
+    }
+  } finally {
+    await closeUploadBatchSession(session);
   }
 
-  await closeUploadBatchSession(session);
-
-  return { uploaded, total, errors };
+  return { uploaded, total, errors, aborted };
 }
