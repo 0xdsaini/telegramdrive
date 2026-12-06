@@ -44,7 +44,6 @@ const FolderGridItem = ({
       draggedRef.current = false;
       return;
     }
-    onSelect?.();
     onOpen?.(folderName);
   };
 

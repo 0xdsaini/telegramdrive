@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   buildExplorerGridItems,
   gridItemsSignature,
@@ -41,7 +41,7 @@ export function useExplorerKeyboardNav({
     }
   }, [selectedIndex, items]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const oldPath = previousPathRef.current;
     const newPath = currentPath;
 
@@ -55,6 +55,7 @@ export function useExplorerKeyboardNav({
       });
       setSelectedIndex(restored ?? null);
       previousPathRef.current = newPath;
+      selectedItemKeyRef.current = null;
       return;
     }
 
