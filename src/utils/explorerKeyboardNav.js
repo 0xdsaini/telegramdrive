@@ -93,6 +93,31 @@ export function selectionIndexAfterPathChange(oldPath, newPath, items) {
   return null;
 }
 
+/**
+ * Grid selection after a path change, honoring whether keyboard go-parent should
+ * highlight the folder that was exited (Finder-style).
+ * @returns {number|null|undefined}
+ */
+export function resolveSelectionAfterPathChange(
+  oldPath,
+  newPath,
+  items,
+  { highlightExitedFolderOnUp = false } = {},
+) {
+  if (oldPath === newPath) {
+    return undefined;
+  }
+
+  const oldSegs = pathSegments(oldPath);
+  const newSegs = pathSegments(newPath);
+
+  if (newSegs.length < oldSegs.length && !highlightExitedFolderOnUp) {
+    return null;
+  }
+
+  return selectionIndexAfterPathChange(oldPath, newPath, items);
+}
+
 export function selectionIndexForItemKey(items, key) {
   if (!key) {
     return null;

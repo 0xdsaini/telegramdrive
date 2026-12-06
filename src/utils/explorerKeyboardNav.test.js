@@ -4,6 +4,7 @@ import {
   interpretExplorerKey,
   moveSelection,
   nextGridStreamableFileName,
+  resolveSelectionAfterPathChange,
   selectionIndexAfterPathChange,
   shouldClearExplorerGridSelection,
   shouldIgnoreExplorerShortcuts,
@@ -95,6 +96,38 @@ describe('selectionIndexAfterPathChange', () => {
 
   it('clears selection when entering a child folder', () => {
     expect(selectionIndexAfterPathChange('/Photos', '/Photos/2024', photosFolderItems)).toBe(null);
+  });
+});
+
+describe('resolveSelectionAfterPathChange', () => {
+  const photosFolderItems = buildExplorerGridItems({
+    subfolders: [{ name: '2024' }, { name: '2023' }],
+    files: [],
+  });
+
+  it('highlights exited folder on keyboard go-parent only when requested', () => {
+    expect(
+      resolveSelectionAfterPathChange('/Photos/2024', '/Photos', photosFolderItems, {
+        highlightExitedFolderOnUp: true,
+      }),
+    ).toBe(0);
+    expect(
+      resolveSelectionAfterPathChange('/Photos/2024', '/Photos', photosFolderItems, {
+        highlightExitedFolderOnUp: false,
+      }),
+    ).toBe(null);
+  });
+
+  it('clears selection on breadcrumb jump up without keyboard intent', () => {
+    const rootItems = buildExplorerGridItems({
+      subfolders: [{ name: 'a' }, { name: 'b' }],
+      files: [],
+    });
+    expect(
+      resolveSelectionAfterPathChange('/a/b/c', '/a', rootItems, {
+        highlightExitedFolderOnUp: false,
+      }),
+    ).toBe(null);
   });
 });
 

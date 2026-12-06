@@ -198,6 +198,7 @@ const FileExplorer = () => {
   const pendingPlayFileRef = useRef(null);
   const keyboardOpenFileRef = useRef(() => {});
   const explorerRootRef = useRef(null);
+  const highlightExitedFolderOnUpRef = useRef(false);
   const explorerContentRef = useRef(null);
   const explorerScrollSnapshotRef = useRef(null);
   const [showDesktopNavChrome, setShowDesktopNavChrome] = useState(() => isDesktopFinePointer());
@@ -831,9 +832,13 @@ const FileExplorer = () => {
     });
   }, [clearSidecarSubtitleState]);
 
-  const handlePathClick = (index) => {
+  const handlePathClick = (index, { highlightExitedFolderOnUp = false } = {}) => {
     urlWriteModeRef.current = 'push';
     closeStreamPlayer();
+    const pathDepth = currentPath.split('/').filter(Boolean).length;
+    if (index < pathDepth) {
+      highlightExitedFolderOnUpRef.current = highlightExitedFolderOnUp;
+    }
     if (index === 0) {
       setCurrentPath('/');
       setCurrentFolder(fileStructure);
@@ -875,7 +880,9 @@ const FileExplorer = () => {
     if (currentPath === '/') {
       return;
     }
-    handlePathClick(currentPath.split('/').filter(Boolean).length - 1);
+    handlePathClick(currentPath.split('/').filter(Boolean).length - 1, {
+      highlightExitedFolderOnUp: true,
+    });
   }, [currentPath, fileStructure]);
 
   const {
@@ -889,6 +896,7 @@ const FileExplorer = () => {
     onOpenFolder: handleFolderClick,
     onOpenFile: (fileName) => keyboardOpenFileRef.current(fileName),
     onGoParent: goToParent,
+    highlightExitedFolderOnUpRef,
     streamOpen: streamPlayer.open,
     untrackedPanelOpen: untrackedFilesState.isPanelVisible,
   });

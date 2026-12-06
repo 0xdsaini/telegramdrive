@@ -4,7 +4,7 @@ import {
   gridItemsSignature,
   interpretExplorerKey,
   moveSelection,
-  selectionIndexAfterPathChange,
+  resolveSelectionAfterPathChange,
   selectionIndexForItemKey,
   shouldIgnoreExplorerShortcuts,
 } from '../../utils/explorerKeyboardNav';
@@ -15,6 +15,7 @@ export function useExplorerKeyboardNav({
   onOpenFolder,
   onOpenFile,
   onGoParent,
+  highlightExitedFolderOnUpRef,
   streamOpen,
   untrackedPanelOpen,
 }) {
@@ -45,7 +46,13 @@ export function useExplorerKeyboardNav({
     const newPath = currentPath;
 
     if (oldPath !== newPath) {
-      const restored = selectionIndexAfterPathChange(oldPath, newPath, items);
+      const highlightExitedFolderOnUp = Boolean(highlightExitedFolderOnUpRef?.current);
+      if (highlightExitedFolderOnUpRef) {
+        highlightExitedFolderOnUpRef.current = false;
+      }
+      const restored = resolveSelectionAfterPathChange(oldPath, newPath, items, {
+        highlightExitedFolderOnUp,
+      });
       setSelectedIndex(restored ?? null);
       previousPathRef.current = newPath;
       return;
