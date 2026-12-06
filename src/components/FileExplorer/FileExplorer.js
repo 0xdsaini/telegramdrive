@@ -69,7 +69,7 @@ import UntrackedFilesToggle from './UntrackedFilesToggle';
 import { useExplorerKeyboardNav } from './useExplorerKeyboardNav';
 import { shouldClearExplorerGridSelection } from '../../utils/explorerKeyboardNav';
 import { isDesktopFinePointer } from '../../utils/deviceInput';
-import { buildPlayMediaPageUrl, openPlayMediaInNewTab } from '../../utils/playMediaUrl';
+import { buildPlayMediaPageUrl } from '../../utils/playMediaUrl';
 import {
   parseExplorerUrlFromLocation,
   buildExplorerBrowserPathname,
@@ -2039,17 +2039,6 @@ const FileExplorer = () => {
                     keyboardSelected={keyboardSelected}
                     onSelect={() => setSelectedIndex(index)}
                     onPlay={handleStreamPlay}
-                    onOpenInNewTab={
-                      isStreamable && file.message_id && selectedChatId
-                        ? () => {
-                            openPlayMediaInNewTab({
-                              chatId: selectedChatId,
-                              messageId: file.message_id,
-                              title: file.filename,
-                            });
-                          }
-                        : undefined
-                    }
                     fileHref={
                       isStreamable && file.message_id && selectedChatId
                         ? buildPlayMediaPageUrl({

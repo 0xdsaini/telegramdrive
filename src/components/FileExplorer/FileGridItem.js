@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FaDownload, FaTrash, FaEllipsisV, FaPlay, FaEdit, FaExternalLinkAlt } from 'react-icons/fa';
+import { FaDownload, FaTrash, FaEllipsisV, FaPlay, FaEdit } from 'react-icons/fa';
 
 function shouldLetBrowserNavigate(e) {
   return e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1;
@@ -15,7 +15,6 @@ const FileGridItem = ({
   fileHref,
   onSelect,
   onPlay,
-  onOpenInNewTab,
   onDownload,
   onRename,
   onDelete,
@@ -113,38 +112,6 @@ const FileGridItem = ({
         </button>
         {menuOpen && (
           <div className="file-card-menu-panel" role="menu">
-            {isStreamable ? (
-              <button
-                type="button"
-                role="menuitem"
-                className="file-card-menu-item"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setMenuOpen(false);
-                  handlePlay(e);
-                }}
-              >
-                <FaPlay aria-hidden />
-                Play
-              </button>
-            ) : null}
-            {isStreamable && onOpenInNewTab ? (
-              <button
-                type="button"
-                role="menuitem"
-                className="file-card-menu-item"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setMenuOpen(false);
-                  onOpenInNewTab(e);
-                }}
-              >
-                <FaExternalLinkAlt aria-hidden />
-                Open in new tab
-              </button>
-            ) : null}
             <button
               type="button"
               role="menuitem"
