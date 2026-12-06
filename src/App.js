@@ -103,7 +103,7 @@ const AppContent = () => {
   });
 
   useEffect(() => {
-    if (phase !== 'sign_in' && phase !== 'pick_group') {
+    if (phase === 'drive') {
       return;
     }
     const explorerPath = parseExplorerUrlFromLocation();

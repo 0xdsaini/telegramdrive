@@ -93,6 +93,30 @@ const CLOSED_STREAM_PLAYER = {
   messageId: null,
 };
 
+function folderNodeForExplorerPath(fileStructure, folderPath) {
+  if (!fileStructure) {
+    return null;
+  }
+  if (folderPath === '/') {
+    return fileStructure;
+  }
+  return findFolderByPath(fileStructure, folderPath);
+}
+
+function readExplorerLocationFromBrowser(fileStructure) {
+  let explorerPath = parseExplorerUrlFromLocation();
+  const pending = readPendingExplorerPath();
+  if (pending) {
+    explorerPath = pending;
+  }
+  const resolved = resolveExplorerLocation(fileStructure, explorerPath);
+  return {
+    explorerPath,
+    resolved,
+    folder: folderNodeForExplorerPath(fileStructure, resolved.folderPath),
+  };
+}
+
 // (function() {
 //   const originalLog = console.log;
 //   let logData = [];
@@ -252,6 +276,20 @@ const FileExplorer = () => {
     isDryModeEnabled
   } = useContext(TelegramContext);
 
+  if (fileStructure && isFileStructureLoaded && !initialUrlAppliedRef.current) {
+    initialUrlAppliedRef.current = true;
+    urlWriteModeRef.current = 'replace';
+    const { resolved, folder } = readExplorerLocationFromBrowser(fileStructure);
+    if (!resolved.valid && resolved.folderPath !== '/') {
+      setError('Folder or file not found.');
+    }
+    if (resolved.fileName) {
+      pendingPlayFileRef.current = resolved.fileName;
+    }
+    setCurrentPath(resolved.folderPath);
+    setCurrentFolder(folder ?? fileStructure);
+  }
+
   const preparePlayback = useCallback(
     (opts) => prepareForStreaming(telegramClient, opts),
     [telegramClient]
@@ -305,7 +343,14 @@ const FileExplorer = () => {
       if (!resolved.valid && explorerPath !== '/') {
         setError('Folder or file not found.');
       }
-      setCurrentPath(resolved.folderPath);
+      const folder = folderNodeForExplorerPath(fileStructure, resolved.folderPath);
+      if (folder) {
+        setCurrentPath(resolved.folderPath);
+        setCurrentFolder(folder);
+      } else {
+        setCurrentPath('/');
+        setCurrentFolder(fileStructure);
+      }
       if (resolved.fileName) {
         pendingPlayFileRef.current = resolved.fileName;
       } else if (streamPlayer.open) {
@@ -320,6 +365,9 @@ const FileExplorer = () => {
   );
 
   useEffect(() => {
+    if (!initialUrlAppliedRef.current) {
+      return;
+    }
     syncExplorerToAddressBar();
   }, [syncExplorerToAddressBar]);
 
@@ -333,28 +381,6 @@ const FileExplorer = () => {
     return () => window.removeEventListener('popstate', onPopState);
   }, [applyExplorerFromAddressBar]);
 
-  useEffect(() => {
-    if (!fileStructure || !isFileStructureLoaded || initialUrlAppliedRef.current) {
-      return;
-    }
-    initialUrlAppliedRef.current = true;
-    urlSuppressRef.current = true;
-    let explorerPath = parseExplorerUrlFromLocation();
-    const pending = readPendingExplorerPath();
-    if (pending) {
-      explorerPath = pending;
-    }
-    applyExplorerFromAddressBar(explorerPath);
-    urlSuppressRef.current = false;
-    urlWriteModeRef.current = 'replace';
-    syncExplorerToAddressBar();
-  }, [
-    fileStructure,
-    isFileStructureLoaded,
-    applyExplorerFromAddressBar,
-    syncExplorerToAddressBar,
-  ]);
-  
   // Update current folder when file structure or path changes
   useEffect(() => {
     if (fileStructure) {
