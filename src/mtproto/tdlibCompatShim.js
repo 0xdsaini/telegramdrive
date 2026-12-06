@@ -9,6 +9,7 @@ import {
   isFileReferenceError,
   refreshDocumentFileReference,
 } from './refreshDocumentReference';
+import { attachQrLoginToShim } from './gramAuth';
 
 function tdlibSearchFilterToGram(filter) {
   const type = filter?.['@type'];
@@ -75,6 +76,10 @@ function dialogChatId(dialog) {
   return raw;
 }
 
+/**
+ * Legacy JSON `send({ '@type': ... })` adapter over GramJS (MTProto).
+ * Not TDLib — naming is historical for the React app.
+ */
 export function createTdlibCompatShim(gram, { apiId, apiHash, saveSession, onAuthReady }) {
   let authorized = false;
   let pendingPhone = '';
@@ -82,8 +87,11 @@ export function createTdlibCompatShim(gram, { apiId, apiHash, saveSession, onAut
 
   const shim = {
     onUpdate: null,
-    /** Underlying GramJS client for MTProto streaming */
+    /** Underlying GramJS MTProto client */
     _gram: gram,
+    beginQrLogin: null,
+    cancelQrLogin: null,
+    submitQrPassword: null,
 
     _setAuthorized(value) {
       authorized = value;
@@ -91,11 +99,31 @@ export function createTdlibCompatShim(gram, { apiId, apiHash, saveSession, onAut
 
     async send(req) {
       if (!req || !req['@type']) {
-        throw new Error('Invalid TDLib request');
+        throw new Error('Invalid compat client request');
       }
 
       switch (req['@type']) {
+        case 'requestQrCodeAuthentication': {
+          await shim.beginQrLogin();
+          return { '@type': 'ok' };
+        }
+
+        case 'cancelQrCodeAuthentication': {
+          shim.cancelQrLogin();
+          return { '@type': 'ok' };
+        }
+
+        case 'checkAuthenticationPassword': {
+          const password = req.password;
+          if (!password) {
+            throw new Error('Password required');
+          }
+          await shim.submitQrPassword(password);
+          return { '@type': 'ok' };
+        }
+
         case 'setAuthenticationPhoneNumber': {
+          shim.cancelQrLogin();
           pendingPhone = req.phone_number;
           const sent = await gram.sendCode(
             { apiId, apiHash },
@@ -352,6 +380,14 @@ export function createTdlibCompatShim(gram, { apiId, apiHash, saveSession, onAut
       }
     },
   };
+
+  const emit = (update) => {
+    if (typeof shim.onUpdate === 'function') {
+      shim.onUpdate(update);
+    }
+  };
+
+  attachQrLoginToShim(shim, gram, { apiId, apiHash, saveSession, onAuthReady, emit });
 
   return shim;
 }
