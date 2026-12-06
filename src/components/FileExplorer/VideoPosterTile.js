@@ -38,20 +38,21 @@ const VideoPosterTile = ({
   const [isBackfilling, setIsBackfilling] = useState(false);
   const backfillIdleRef = useRef(null);
   const [visible, setVisible] = useState(false);
-  const [backfillPass, setBackfillPass] = useState(0);
+  const [retryToken, setRetryToken] = useState(0);
 
   const applyPosterBlob = (posterBlob, dur) => {
     if (!posterBlob) {
       return;
     }
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-    }
+    const prev = objectUrlRef.current;
     const url = URL.createObjectURL(posterBlob);
     objectUrlRef.current = url;
     setPosterUrl(url);
     setDurationSec(dur ?? null);
     setFailed(false);
+    if (prev && prev !== url) {
+      URL.revokeObjectURL(prev);
+    }
   };
 
   useEffect(() => {
@@ -76,19 +77,34 @@ const VideoPosterTile = ({
 
   useEffect(() => {
     return subscribePlaybackIdle(() => {
-      setBackfillPass((p) => p + 1);
+      if (!objectUrlRef.current) {
+        setRetryToken((t) => t + 1);
+      }
     });
   }, []);
 
   useEffect(() => {
     const onThumbsUpdated = (event) => {
-      if (event?.detail?.chatId === chatId) {
-        setBackfillPass((p) => p + 1);
+      if (event?.detail?.chatId !== chatId) {
+        return;
       }
+      if (objectUrlRef.current) {
+        return;
+      }
+      setRetryToken((t) => t + 1);
     };
     window.addEventListener(THUMBS_STORE_UPDATED_EVENT, onThumbsUpdated);
     return () => window.removeEventListener(THUMBS_STORE_UPDATED_EVENT, onThumbsUpdated);
   }, [chatId]);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+    };
+  }, [chatId, messageId]);
 
   useEffect(() => {
     if (!visible || !telegramClient || !chatId || !messageId) {
@@ -112,10 +128,14 @@ const VideoPosterTile = ({
           setDurationSec(resolved.durationSec);
         }
 
+        if (objectUrlRef.current) {
+          return;
+        }
+
         if (fileName) {
           setFailed(false);
           backfillIdleRef.current = scheduleBackgroundWork(() => {
-            if (cancelled) {
+            if (cancelled || objectUrlRef.current) {
               return;
             }
             setIsBackfilling(true);
@@ -131,13 +151,13 @@ const VideoPosterTile = ({
                   );
                 } else if (backfill.skipped) {
                   setFailed(false);
-                } else {
+                } else if (!objectUrlRef.current) {
                   setPosterUrl(null);
                   setFailed(true);
                 }
               })
               .catch(() => {
-                if (!cancelled) {
+                if (!cancelled && !objectUrlRef.current) {
                   setPosterUrl(null);
                   setFailed(true);
                 }
@@ -151,10 +171,12 @@ const VideoPosterTile = ({
           return;
         }
 
-        setPosterUrl(null);
-        setFailed(true);
+        if (!objectUrlRef.current) {
+          setPosterUrl(null);
+          setFailed(true);
+        }
       } catch {
-        if (!cancelled) {
+        if (!cancelled && !objectUrlRef.current) {
           setPosterUrl(null);
           setFailed(true);
           setIsBackfilling(false);
@@ -168,12 +190,8 @@ const VideoPosterTile = ({
         cancelBackgroundWork(backfillIdleRef.current);
         backfillIdleRef.current = null;
       }
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
-      }
     };
-  }, [visible, telegramClient, chatId, messageId, fileName, backfillPass]);
+  }, [visible, telegramClient, chatId, messageId, fileName, retryToken]);
 
   const durationLabel = formatVideoDuration(durationSec);
 

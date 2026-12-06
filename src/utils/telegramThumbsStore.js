@@ -57,6 +57,8 @@ const LOCAL_DB_STORE = 'files';
 const SYNC_DEBOUNCE_MS = 2500;
 
 const stores = new Map();
+/** Avoid re-reading the multi-MB thumbs.db blob from IDB multiple times per session. */
+const sessionDbFileCache = new Map();
 
 function messageStorageKey(chatId) {
   return `${THUMBS_MESSAGE_KEY_PREFIX}-${chatId}`;
@@ -77,25 +79,37 @@ function openLocalDbCache() {
 }
 
 async function readCachedDbFile(chatId) {
+  const hit = sessionDbFileCache.get(chatId);
+  if (hit) {
+    return hit;
+  }
   const db = await openLocalDbCache();
-  return new Promise((resolve, reject) => {
+  const row = await new Promise((resolve, reject) => {
     const tx = db.transaction(LOCAL_DB_STORE, 'readonly');
     const req = tx.objectStore(LOCAL_DB_STORE).get(chatId);
     req.onsuccess = () => resolve(req.result || null);
     req.onerror = () => reject(req.error);
   });
+  if (row?.bytes) {
+    sessionDbFileCache.set(chatId, row);
+  }
+  return row;
 }
 
 async function writeCachedDbFile(chatId, bytes, updatedAtMs) {
   const db = await openLocalDbCache();
+  const updatedAt = updatedAtMs ?? Date.now();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(LOCAL_DB_STORE, 'readwrite');
     tx.objectStore(LOCAL_DB_STORE).put({
       chatId,
       bytes,
-      updatedAtMs: updatedAtMs ?? Date.now(),
+      updatedAtMs: updatedAt,
     });
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      sessionDbFileCache.set(chatId, { chatId, bytes, updatedAtMs: updatedAt });
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
   });
 }
@@ -466,43 +480,84 @@ async function buildUnionThumbsDatabase(client, chatId, slot, SQL, { includeRemo
     }
   }
 
+  let openedFromLocalCacheOnly = false;
   if (!gotRemote && cached?.bytes?.byteLength) {
     mergedDb.close();
     mergedDb = openThumbsDatabase(SQL, cached.bytes);
+    openedFromLocalCacheOnly = true;
   } else if (gotRemote && cached?.bytes?.byteLength) {
     const cachedDb = openThumbsDatabase(SQL, cached.bytes);
     await unionMergeGapsOnly(mergedDb, cachedDb);
     closeWorking(cachedDb);
   }
 
-  let addedFromBrowser = 0;
   const idbPhase = createThumbsBootTimer('mergeIndexedDbPosters');
-  const idbRecords = await listIndexedDbPostersForChat(chatId);
-  for (const row of idbRecords) {
-    if (getPosterRow(mergedDb, chatId, row.messageId)) {
-      continue;
+  const cachedPosterCount = listPosterKeys(mergedDb).length;
+  let addedFromBrowser = 0;
+  let idbScanned = 0;
+  // Local thumbs.db file is canonical; skip scanning hundreds of IDB blobs when cache already has posters.
+  const skipIdbPosterMerge =
+    openedFromLocalCacheOnly && !includeRemote && cachedPosterCount > 0;
+  if (skipIdbPosterMerge) {
+    idbPhase({ skipped: true, cachedPosterCount });
+  } else {
+    const idbRecords = await listIndexedDbPostersForChat(chatId);
+    idbScanned = idbRecords.length;
+    for (const row of idbRecords) {
+      if (getPosterRow(mergedDb, chatId, row.messageId)) {
+        continue;
+      }
+      await setPosterRow(mergedDb, chatId, row.messageId, row.blob, {
+        durationSec: row.durationSec,
+        source: row.source,
+      });
+      addedFromBrowser += 1;
     }
-    await setPosterRow(mergedDb, chatId, row.messageId, row.blob, {
-      durationSec: row.durationSec,
-      source: row.source,
-    });
-    addedFromBrowser += 1;
+    idbPhase({ scanned: idbScanned, added: addedFromBrowser });
   }
-  idbPhase({ scanned: idbRecords.length, added: addedFromBrowser });
 
   if (slot.db && slot.db !== mergedDb) {
     slot.db.close();
   }
   slot.db = mergedDb;
-  setThumbsUpdatedAt(mergedDb);
+  if (addedFromBrowser > 0 || gotRemote) {
+    setThumbsUpdatedAt(mergedDb);
+  }
 
+  const posterCount = listPosterKeys(mergedDb).length;
   finish({
     includeRemote,
     gotRemote,
-    posterCount: listPosterKeys(mergedDb).length,
+    posterCount,
     messageId: slot.messageId,
   });
-  notifyThumbsStoreUpdated(chatId);
+  if (gotRemote || addedFromBrowser > 0) {
+    notifyThumbsStoreUpdated(chatId);
+  }
+}
+
+function scheduleDeferredIdbHydrate(chatId, slot) {
+  if (!slot.db) {
+    return;
+  }
+  const posterCount = listPosterKeys(slot.db).length;
+  const run = () => {
+    hydrateIndexedDbFromSqliteThumbs(chatId, slot.db, { overwrite: true })
+      .then(() => {
+        createThumbsBootTimer('hydrateIndexedDbFromSqliteThumbs')({
+          posterCount,
+          deferred: true,
+        });
+      })
+      .catch((error) => {
+        console.warn('Deferred thumbs IDB hydrate failed:', error);
+      });
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(run, { timeout: 8000 });
+  } else {
+    setTimeout(run, 500);
+  }
 }
 
 async function finalizeThumbsDbSideEffects(client, chatId, slot, { hydrateIdb = true } = {}) {
@@ -570,19 +625,16 @@ async function loadThumbsStore(client, chatId) {
     await buildUnionThumbsDatabase(client, chatId, slot, SQL, {
       includeRemote: false,
     });
-    const bytes = exportThumbsDatabase(slot.db);
-    await writeCachedDbFile(chatId, bytes, getThumbsUpdatedAt(slot.db) ?? Date.now());
-    hydrateIndexedDbFromSqliteThumbs(chatId, slot.db, { overwrite: true })
-      .then(() => {
-        createThumbsBootTimer('hydrateIndexedDbFromSqliteThumbs')({
-          posterCount: listPosterKeys(slot.db).length,
-          deferred: true,
-        });
-      })
-      .catch((error) => {
-        console.warn('Deferred thumbs IDB hydrate failed:', error);
-      });
-    bootDone({ posterCount: listPosterKeys(slot.db).length, path: 'local-first' });
+    const existingCache = await readCachedDbFile(chatId);
+    const updatedAtMs = getThumbsUpdatedAt(slot.db) ?? Date.now();
+    const cacheLen = existingCache?.bytes?.byteLength ?? existingCache?.bytes?.length ?? 0;
+    if (cacheLen === 0 || existingCache.updatedAtMs !== updatedAtMs) {
+      const bytes = exportThumbsDatabase(slot.db);
+      await writeCachedDbFile(chatId, bytes, updatedAtMs);
+    }
+    const posterCount = listPosterKeys(slot.db).length;
+    scheduleDeferredIdbHydrate(chatId, slot);
+    bootDone({ posterCount, path: 'local-first' });
     scheduleRemoteThumbsRefresh(client, chatId);
     slot.loadPromise = null;
   })();

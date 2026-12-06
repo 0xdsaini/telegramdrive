@@ -21,27 +21,32 @@ export async function runChatStorageBootstrap({ loadMetadata, client, chatId }) 
     console.warn('sql.js preload failed (will retry with thumbs load):', error);
   });
 
-  thumbsBootLog('chatBootstrap-thumbs-start', {
-    chatId,
-    background: true,
-    parallelWithMetadata: true,
-  });
-  const thumbsDone = createThumbsBootTimer('chatBootstrap-thumbs');
-  const thumbsPromise = ensureTelegramThumbsStore(client, chatId)
-    .then((result) => {
-      thumbsDone({ posterCount: result.posterCount, chatId, background: true });
-      return result;
-    })
-    .catch((error) => {
-      thumbsDone({ chatId, error: error?.message || String(error), background: true });
-      console.warn('Background thumbs bootstrap failed:', error);
-      throw error;
-    });
-
   const metadataDone = createThumbsBootTimer('chatBootstrap-metadata');
   await loadMetadata();
   metadataDone({ chatId });
 
-  void thumbsPromise;
+  // After metadata: let per-poster IDB reads paint tiles before the ~10MB thumbs.db IDB read.
+  thumbsBootLog('chatBootstrap-thumbs-start', {
+    chatId,
+    background: true,
+    deferredAfterMetadata: true,
+  });
+  const thumbsDone = createThumbsBootTimer('chatBootstrap-thumbs');
+  const startThumbs = () => {
+    ensureTelegramThumbsStore(client, chatId)
+      .then((result) => {
+        thumbsDone({ posterCount: result.posterCount, chatId, background: true });
+      })
+      .catch((error) => {
+        thumbsDone({ chatId, error: error?.message || String(error), background: true });
+        console.warn('Background thumbs bootstrap failed:', error);
+      });
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(startThumbs, { timeout: 4000 });
+  } else {
+    setTimeout(startThumbs, 250);
+  }
+
   return { posterCount: 0, background: true };
 }

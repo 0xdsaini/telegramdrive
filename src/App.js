@@ -30,12 +30,8 @@ const AppContent = () => {
     clientStatus,
   } = useTelegram();
   
-  // Set up event listener to clear files on page refresh/close
+  // Clear TDLib download caches on tab close only (not on mount — avoids IDB contention with thumbs.db).
   useEffect(() => {
-    // Clear files on page load
-    clearDownloadedFiles();
-    
-    // Add event listener for page unload
     window.addEventListener('beforeunload', clearDownloadedFiles);
     
     // Cleanup

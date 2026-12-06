@@ -53,11 +53,6 @@ export async function getCachedPoster(chatId, messageId) {
   );
 
   if (record?.blob) {
-    const now = Date.now();
-    await withStore('readwrite', (store) => {
-      store.put({ ...record, accessedAt: now });
-    });
-
     return {
       blob: record.blob,
       durationSec: record.durationSec ?? null,
@@ -125,17 +120,19 @@ export async function listIndexedDbPostersForChat(chatId) {
 /**
  * When Telegram thumbs.db wins (newer), copy all posters into browser IndexedDB.
  */
+const HYDRATE_BATCH_SIZE = 24;
+
 export async function hydrateIndexedDbFromSqliteThumbs(
   chatId,
   sqliteDb,
   { overwrite = true } = {},
 ) {
   const { getPosterRow, listPosterKeys } = await import('./thumbsDbSql');
-  const keys = listPosterKeys(sqliteDb);
-  await Promise.all(
-    keys
-      .filter((k) => k.chatId === chatId)
-      .map(async ({ chatId: cId, messageId }) => {
+  const keys = listPosterKeys(sqliteDb).filter((k) => k.chatId === chatId);
+  for (let i = 0; i < keys.length; i += HYDRATE_BATCH_SIZE) {
+    const batch = keys.slice(i, i + HYDRATE_BATCH_SIZE);
+    await Promise.all(
+      batch.map(async ({ chatId: cId, messageId }) => {
         const row = getPosterRow(sqliteDb, cId, messageId);
         if (!row?.blob) {
           return;
@@ -147,7 +144,11 @@ export async function hydrateIndexedDbFromSqliteThumbs(
           overwrite,
         });
       }),
-  );
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
 }
 
 export async function deleteCachedPoster(chatId, messageId) {
