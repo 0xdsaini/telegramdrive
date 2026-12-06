@@ -1,5 +1,6 @@
 1. AUTH KEY DUPLICATED
-run this command in console:
+Use one Telegram Drive tab for folders; open videos in extra tabs via "Open in new tab" (lightweight player).
+If stuck, run this command in the console:
 
 ----
 

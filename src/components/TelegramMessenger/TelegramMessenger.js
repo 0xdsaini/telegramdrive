@@ -1,5 +1,6 @@
 import { TELEGRAM_API_ID, TELEGRAM_API_HASH } from './constants';
 import { createGramTelegramClient } from '../../mtproto/gramTelegramClient';
+import { startGramLeaderSession, stopGramLeaderSession } from '../../session/gramLeader';
 import {
   createEmptyFileStructure,
   parseFileStructure,
@@ -454,6 +455,9 @@ const TelegramMessenger = () => {
       setIsConnected(true);
       setContextIsConnected(true);
       setAuthState('ready');
+      if (clientRef.current) {
+        startGramLeaderSession(clientRef.current);
+      }
       await initializeData();
       findMessageId();
       if (selectedChatId) {
@@ -465,7 +469,10 @@ const TelegramMessenger = () => {
       try {
         setStatus('Connecting (MTProto / GramJS)...');
         const client = await createGramTelegramClient();
-        if (cancelled) return;
+        if (cancelled) {
+          await client?._gram?.disconnect().catch(() => {});
+          return;
+        }
 
         clientRef.current = client;
         setTelegramClient(client);
@@ -500,6 +507,7 @@ const TelegramMessenger = () => {
               onAuthorized();
               break;
             case 'authorizationStateClosed':
+              stopGramLeaderSession();
               setStatus('Connection closed');
               setIsConnected(false);
               setContextIsConnected(false);
@@ -526,8 +534,11 @@ const TelegramMessenger = () => {
 
     return () => {
       cancelled = true;
-      if (clientRef.current?._gram) {
-        clientRef.current._gram.disconnect().catch(() => {});
+      stopGramLeaderSession();
+      const gram = clientRef.current?._gram;
+      clientRef.current = null;
+      if (gram) {
+        gram.disconnect().catch(() => {});
       }
     };
   }, []);

@@ -15,9 +15,9 @@ import { toggleStreamInUse } from '../../utils/streamBridge';
 import {
   getAbsoluteStreamUrl,
   isStreamUrl,
-  openStreamUrlInNewTab,
   parseStreamUrlInfo,
 } from '../../utils/streamUrl';
+import { openPlayMediaInNewTab } from '../../utils/playMediaUrl';
 import {
   applyInitialAudioTrackSelection,
   audioTrackKey,
@@ -125,6 +125,7 @@ const VideoPlayerModal = ({
   preparePlayback,
   audioOnly = false,
   subtitleVttText = null,
+  playerOnly = false,
 }) => {
   const stageRef = useRef(null);
   const videoRef = useRef(null);
@@ -548,8 +549,19 @@ const VideoPlayerModal = ({
 
   const handleOpenInNewTab = useCallback(() => {
     setVideoContextMenu(null);
-    openStreamUrlInNewTab(streamUrl);
-  }, [streamUrl]);
+    const info = parseStreamUrlInfo(streamUrl);
+    if (info?.messageId != null && info?.chatId != null) {
+      openPlayMediaInNewTab({
+        chatId: info.chatId,
+        messageId: info.messageId,
+        title: info.fileName || title,
+      });
+      return;
+    }
+    if (!playerOnly) {
+      window.open(window.location.href, '_blank', 'noopener,noreferrer');
+    }
+  }, [streamUrl, title, playerOnly]);
 
   const handleVideoTouchStart = useCallback(
     (e) => {

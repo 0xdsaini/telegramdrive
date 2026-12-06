@@ -1,0 +1,47 @@
+body.player-tab-only {
+  margin: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.player-tab-shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f0f0f;
+  color: #f1f1f1;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.player-tab-shell--error {
+  padding: 1.5rem;
+  text-align: center;
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+.player-tab-error-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+}
+
+.player-tab-error-detail {
+  margin: 0;
+  line-height: 1.5;
+  color: #aaa;
+  font-size: 0.95rem;
+}
+
+.player-tab-loading {
+  margin: 0;
+  color: #ccc;
+  font-size: 0.95rem;
+}
+
+.player-tab-shell .yt-player-modal {
+  position: fixed;
+  inset: 0;
+}

@@ -8,7 +8,8 @@ import { isNoSwReloadEnabled, recordDebugEvent } from './reloadDebug';
 let registered = false;
 let activeClient = null;
 let registrationRef = null;
-const STREAM_SW_REV = 13;
+export const STREAM_SW_REV = 14;
+let streamBridgeHostEnabled = false;
 let partRequestsInflight = 0;
 /** Avoid back-to-back full prepare (Play click + modal open both used to call this). */
 const PREPARE_RECENT_MS = 45_000;
@@ -71,6 +72,23 @@ function postToController(message) {
   if (controller) {
     controller.postMessage(message);
   }
+}
+
+export function enableStreamBridgeHost() {
+  streamBridgeHostEnabled = true;
+}
+
+export function disableStreamBridgeHost() {
+  streamBridgeHostEnabled = false;
+}
+
+/** Drive tab registers as the sole MTProto stream host with the service worker. */
+export function notifyServiceWorkerGramLeader(active) {
+  postToController({ type: active ? 'REGISTER_GRAM_LEADER' : 'UNREGISTER_GRAM_LEADER' });
+}
+
+export function clearServiceWorkerGramLeader() {
+  notifyServiceWorkerGramLeader(false);
 }
 
 export function isStreamServiceWorkerControlling() {
@@ -493,9 +511,13 @@ export async function refreshStreamBridgeAfterIdle(telegramClient, { idleMs = 0 
   }
 }
 
-async function ensureStreamBridgeRegistered() {
+async function ensureStreamBridgeRegistered({ host = streamBridgeHostEnabled } = {}) {
   if (!('serviceWorker' in navigator)) {
     return;
+  }
+
+  if (host) {
+    streamBridgeHostEnabled = true;
   }
 
   redirectToAppBaseIfNeeded();
@@ -511,9 +533,15 @@ async function ensureStreamBridgeRegistered() {
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data?.type === 'SKIP_WAITING') return;
       if (event.data?.type === 'STREAM_REQUEST_PART') {
+        if (!streamBridgeHostEnabled) {
+          return;
+        }
         handleStreamRequest(event);
       }
       if (event.data?.type === 'STREAM_CANCEL_PARTS') {
+        if (!streamBridgeHostEnabled) {
+          return;
+        }
         streamDebug('bridge', 'STREAM_CANCEL_PARTS', { fileId: event.data.fileId });
         cancelMtprotoFilePartRequests(event.data.fileId);
       }
@@ -526,6 +554,9 @@ async function ensureStreamBridgeRegistered() {
       streamDebug('bridge', 'controllerchange', {
         hasController: !!navigator.serviceWorker.controller,
       });
+      if (streamBridgeHostEnabled) {
+        notifyServiceWorkerGramLeader(true);
+      }
     });
 
     try {
@@ -559,13 +590,24 @@ async function ensureStreamBridgeRegistered() {
   }
 }
 
-export async function registerStreamBridge() {
+export async function registerStreamBridge({ host = false } = {}) {
   try {
-    await ensureStreamBridgeRegistered();
+    if (host) {
+      enableStreamBridgeHost();
+    }
+    await ensureStreamBridgeRegistered({ host });
     await requestForceClaim(registrationRef);
     const controlling = await waitForControllerOnly(10_000);
-    streamDebug('bridge', 'registerStreamBridge boot', { controlling });
+    streamDebug('bridge', 'registerStreamBridge boot', { controlling, host: streamBridgeHostEnabled });
+    if (streamBridgeHostEnabled && controlling) {
+      notifyServiceWorkerGramLeader(true);
+    }
   } catch (error) {
     streamDebugError('bridge', 'registerStreamBridge', error);
   }
+}
+
+/** Lightweight player tabs: service worker only, no MTProto part handler. */
+export async function registerStreamBridgeClient() {
+  return registerStreamBridge({ host: false });
 }
