@@ -2,23 +2,35 @@ const DB_NAME = 'gramsafe-thumbnails';
 const DB_VERSION = 1;
 const STORE = 'posters';
 
+/** @type {Promise<IDBDatabase>|null} */
+let dbPromise = null;
+
+/** @type {Map<string, { blob: Blob, durationSec: number|null, source: string }>} */
+const sessionPosterCache = new Map();
+
 function cacheKey(chatId, messageId) {
   return `${chatId}:${messageId}`;
 }
 
 function openDb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onerror = () => reject(req.error);
-    req.onsuccess = () => resolve(req.result);
-    req.onupgradeneeded = (event) => {
-      const db = event.target.result;
-      if (!db.objectStoreNames.contains(STORE)) {
-        const store = db.createObjectStore(STORE, { keyPath: 'key' });
-        store.createIndex('accessedAt', 'accessedAt', { unique: false });
-      }
-    };
-  });
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onerror = () => {
+        dbPromise = null;
+        reject(req.error);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          const store = db.createObjectStore(STORE, { keyPath: 'key' });
+          store.createIndex('accessedAt', 'accessedAt', { unique: false });
+        }
+      };
+    });
+  }
+  return dbPromise;
 }
 
 function withStore(mode, fn) {
@@ -40,10 +52,79 @@ function withStore(mode, fn) {
 }
 
 /**
+ * Prime session cache for visible folder videos only (one IDB transaction).
+ */
+export async function warmPosterSessionCacheForMessageIds(chatId, messageIds) {
+  const ids = [
+    ...new Set(
+      (messageIds ?? [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isFinite(id) && id > 0),
+    ),
+  ];
+  if (!ids.length) {
+    return { loaded: 0, requested: 0 };
+  }
+
+  let loaded = 0;
+  await withStore('readonly', async (store) => {
+    for (const messageId of ids) {
+      const key = cacheKey(chatId, messageId);
+      if (sessionPosterCache.has(key)) {
+        loaded += 1;
+        continue;
+      }
+      const record = await new Promise((resolve, reject) => {
+        const req = store.get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+      if (record?.blob) {
+        sessionPosterCache.set(key, {
+          blob: record.blob,
+          durationSec: record.durationSec ?? null,
+          source: record.source || 'cache',
+        });
+        loaded += 1;
+      }
+    }
+  });
+  return { loaded, requested: ids.length };
+}
+
+export async function countIndexedDbPostersForChat(chatId) {
+  const prefix = `${chatId}:`;
+  return withStore('readonly', (store) =>
+    new Promise((resolve, reject) => {
+      let count = 0;
+      const req = store.openCursor();
+      req.onsuccess = (event) => {
+        const cursor = event.target.result;
+        if (!cursor) {
+          resolve(count);
+          return;
+        }
+        if (cursor.value?.key?.startsWith(prefix) && cursor.value.blob) {
+          count += 1;
+        }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+    }),
+  );
+}
+
+/**
  * @returns {Promise<{ blob: Blob, durationSec: number|null, source: string }|null>}
  */
 export async function getCachedPoster(chatId, messageId) {
   const key = cacheKey(chatId, messageId);
+
+  const mem = sessionPosterCache.get(key);
+  if (mem?.blob) {
+    return mem;
+  }
+
   const record = await withStore('readonly', (store) =>
     new Promise((resolve, reject) => {
       const req = store.get(key);
@@ -53,11 +134,13 @@ export async function getCachedPoster(chatId, messageId) {
   );
 
   if (record?.blob) {
-    return {
+    const hit = {
       blob: record.blob,
       durationSec: record.durationSec ?? null,
       source: record.source || 'cache',
     };
+    sessionPosterCache.set(key, hit);
+    return hit;
   }
 
   const client = typeof window !== 'undefined' ? window.tdClient : null;
@@ -143,6 +226,11 @@ export async function hydrateIndexedDbFromSqliteThumbs(
           skipTelegram: true,
           overwrite,
         });
+        sessionPosterCache.set(cacheKey(cId, messageId), {
+          blob: row.blob,
+          durationSec: row.durationSec ?? null,
+          source: row.source || 'thumbs-db',
+        });
       }),
     );
     await new Promise((resolve) => {
@@ -153,6 +241,7 @@ export async function hydrateIndexedDbFromSqliteThumbs(
 
 export async function deleteCachedPoster(chatId, messageId) {
   const key = cacheKey(chatId, messageId);
+  sessionPosterCache.delete(key);
   await withStore('readwrite', (store) => {
     store.delete(key);
   });
@@ -195,6 +284,14 @@ export async function setCachedPoster(
     });
     wrote = true;
   });
+
+  if (wrote) {
+    sessionPosterCache.set(key, {
+      blob,
+      durationSec,
+      source: source || 'cache',
+    });
+  }
 
   if (!skipTelegram && wrote) {
     const client = typeof window !== 'undefined' ? window.tdClient : null;

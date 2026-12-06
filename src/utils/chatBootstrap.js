@@ -25,7 +25,7 @@ export async function runChatStorageBootstrap({ loadMetadata, client, chatId }) 
   await loadMetadata();
   metadataDone({ chatId });
 
-  // After metadata: let per-poster IDB reads paint tiles before the ~10MB thumbs.db IDB read.
+  // Per-folder poster warm happens in FileExplorer; avoid reading all 851 blobs before drive paint.
   thumbsBootLog('chatBootstrap-thumbs-start', {
     chatId,
     background: true,
