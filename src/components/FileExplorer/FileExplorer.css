@@ -122,25 +122,32 @@
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
 }
 
-.file-item--video,
-.file-item--media {
+.file-item--video {
   padding: 0.5rem;
   align-items: stretch;
   text-align: left;
 }
 
+.file-item--audio {
+  align-items: center;
+}
+
 .file-item--video:focus-visible,
-.file-item--media:focus-visible {
+.file-item--audio:focus-visible {
   outline: 2px solid #0d6efd;
   outline-offset: 2px;
 }
 
-.file-item--video .file-name,
-.file-item--media .file-name {
+.file-item--video .file-name {
   margin-top: 0.4rem;
   text-align: left;
   align-self: stretch;
   font-size: 0.8rem;
+}
+
+.file-item--audio .file-name {
+  margin-top: 0.75rem;
+  text-align: center;
 }
 
 .video-card-shell {
@@ -150,7 +157,7 @@
   overflow: hidden;
 }
 
-.file-item-media-shell {
+.file-item-audio-shell {
   position: relative;
   width: 100%;
 }
@@ -177,8 +184,8 @@
 
 .file-item--video:hover .video-card-hover-play,
 .file-item--video:focus-visible .video-card-hover-play,
-.file-item--media:hover .video-card-hover-play,
-.file-item--media:focus-visible .video-card-hover-play {
+.file-item--audio:hover .video-card-hover-play,
+.file-item--audio:focus-visible .video-card-hover-play {
   opacity: 1;
 }
 
@@ -278,7 +285,7 @@
   border-radius: 0.5rem;
 }
 
-.file-item--media:hover,
+.file-item--audio:hover,
 .file-item--video:hover {
   cursor: pointer;
 }

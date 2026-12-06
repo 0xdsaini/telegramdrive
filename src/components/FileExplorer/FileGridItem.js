@@ -49,7 +49,7 @@ const FileGridItem = ({
   const classNames = [
     'file-item',
     isVideo ? 'file-item--video' : '',
-    isStreamable && !isVideo ? 'file-item--media' : '',
+    isStreamable && !isVideo ? 'file-item--audio' : '',
     keyboardSelected ? 'file-item--keyboard-selected' : '',
     fileHref ? 'file-item--link' : '',
   ]
@@ -167,15 +167,15 @@ const FileGridItem = ({
             </span>
           )}
         </div>
-      ) : (
-        <div className="file-item-icon-wrap file-item-media-shell">
+      ) : isStreamable ? (
+        <div className="file-item-icon-wrap file-item-audio-shell">
           {icon}
-          {isStreamable && (
-            <span className="video-card-hover-play video-card-hover-play--audio" aria-hidden>
-              <FaPlay />
-            </span>
-          )}
+          <span className="video-card-hover-play video-card-hover-play--audio" aria-hidden>
+            <FaPlay />
+          </span>
         </div>
+      ) : (
+        <div className="file-item-icon-wrap">{icon}</div>
       )}
 
       <span className="file-name" title={filename}>
