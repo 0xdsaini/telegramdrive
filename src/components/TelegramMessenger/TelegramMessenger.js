@@ -72,6 +72,8 @@ const TelegramMessenger = () => {
   const getChatsPromiseRef = useRef(null);
   const inputRef = useRef(null);
   const bootstrapGenerationRef = useRef(0);
+  const bootstrapInflightRef = useRef(null);
+  const bootstrapChatIdRef = useRef(null);
   
   // Message ID for editing messages
   const [messageId, setMessageId] = useState(null);
@@ -378,28 +380,44 @@ const TelegramMessenger = () => {
     if (!clientRef.current || !selectedChatId) {
       return;
     }
+    if (
+      bootstrapInflightRef.current &&
+      bootstrapChatIdRef.current === selectedChatId
+    ) {
+      return bootstrapInflightRef.current;
+    }
+    bootstrapChatIdRef.current = selectedChatId;
     const generation = (bootstrapGenerationRef.current += 1);
     const bootWait = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    try {
-      await runChatStorageBootstrap({
-        loadMetadata: findMessageId,
-        client: clientRef.current,
-        chatId: selectedChatId,
-      });
-      debugLog(
-        '[chat-boot] drive-ready (metadata only)',
-        Math.round(
-          (typeof performance !== 'undefined' ? performance.now() : Date.now()) - bootWait,
-        ),
-        'ms',
-      );
-      if (generation === bootstrapGenerationRef.current) {
-        setIsThumbsStoreLoaded(true);
+    bootstrapInflightRef.current = (async () => {
+      try {
+        await runChatStorageBootstrap({
+          loadMetadata: findMessageId,
+          client: clientRef.current,
+          chatId: selectedChatId,
+        });
+        debugLog(
+          '[chat-boot] drive-ready (metadata only)',
+          Math.round(
+            (typeof performance !== 'undefined' ? performance.now() : Date.now()) - bootWait,
+          ),
+          'ms',
+        );
+        if (generation === bootstrapGenerationRef.current) {
+          setIsThumbsStoreLoaded(true);
+        }
+      } catch (error) {
+        console.error('Chat storage bootstrap failed:', error);
+        if (generation === bootstrapGenerationRef.current) {
+          setIsThumbsStoreLoaded(true);
+        }
       }
-    } catch (error) {
-      console.error('Chat storage bootstrap failed:', error);
-      if (generation === bootstrapGenerationRef.current) {
-        setIsThumbsStoreLoaded(true);
+    })();
+    try {
+      await bootstrapInflightRef.current;
+    } finally {
+      if (bootstrapChatIdRef.current === selectedChatId) {
+        bootstrapInflightRef.current = null;
       }
     }
   }, [findMessageId, selectedChatId, setIsThumbsStoreLoaded]);
@@ -470,9 +488,6 @@ const TelegramMessenger = () => {
         startGramLeaderSession(clientRef.current);
       }
       await initializeData();
-      if (selectedChatId) {
-        runChatBootstrap();
-      }
     };
 
     const initGram = async () => {

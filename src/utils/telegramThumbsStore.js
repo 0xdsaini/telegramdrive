@@ -236,7 +236,7 @@ async function findThumbsMessageIdWithRetry(
   return null;
 }
 
-async function downloadThumbsDocument(client, chatId, thumbsMessageId) {
+async function peekThumbsStorageMessage(client, chatId, thumbsMessageId) {
   const message = await client.send({
     '@type': 'getMessage',
     chat_id: chatId,
@@ -245,22 +245,81 @@ async function downloadThumbsDocument(client, chatId, thumbsMessageId) {
   if (!message?.content?.document) {
     return null;
   }
+  const doc = message.content.document.document;
+  if (!doc?.id) {
+    return null;
+  }
+  const editDateUnix = message.edit_date > 0 ? message.edit_date : message.date;
+  return {
+    fileId: doc.id,
+    size: doc.size ?? 0,
+    editDateUnix,
+  };
+}
 
-  const fileId = message.content.document.document?.id;
-  if (!fileId) {
+async function downloadThumbsDocument(client, chatId, thumbsMessageId) {
+  const peek = await peekThumbsStorageMessage(client, chatId, thumbsMessageId);
+  if (!peek) {
     return null;
   }
 
-  const blob = await downloadSmallTelegramFile(client, fileId, {
+  const blob = await downloadSmallTelegramFile(client, peek.fileId, {
     mimeType: 'application/octet-stream',
     maxWaitMs: 45_000,
     label: 'thumbs.db',
   });
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  const editDateUnix =
-    message.edit_date > 0 ? message.edit_date : message.date;
 
-  return { bytes, editDateUnix };
+  return { bytes, editDateUnix: peek.editDateUnix, size: peek.size };
+}
+
+/** Skip full thumbs.db download when Telegram doc is not newer than local cache. */
+async function shouldSkipRemoteThumbsDownload(client, chatId, slot) {
+  const messageId =
+    slot.messageId ??
+    (() => {
+      const saved = localStorage.getItem(messageStorageKey(chatId));
+      return saved ? parseInt(saved, 10) : null;
+    })();
+  if (!messageId || !slot.db) {
+    return { skip: false };
+  }
+
+  const cached = await readCachedDbFile(chatId);
+  const cachedLen = cached?.bytes?.byteLength ?? cached?.bytes?.length ?? 0;
+  if (!cachedLen) {
+    return { skip: false };
+  }
+
+  let peek;
+  try {
+    peek = await peekThumbsStorageMessage(client, chatId, messageId);
+  } catch (error) {
+    console.warn('peekThumbsStorageMessage failed:', error);
+    return { skip: false };
+  }
+  if (!peek) {
+    return { skip: false };
+  }
+
+  const remoteMs = peek.editDateUnix * 1000;
+  const localMetaMs =
+    getThumbsUpdatedAt(slot.db) ?? cached.updatedAtMs ?? 0;
+  const sizeMatch = !peek.size || peek.size === cachedLen;
+
+  if (sizeMatch && localMetaMs >= remoteMs - 2000) {
+    return {
+      skip: true,
+      reason: 'local-not-older-than-telegram',
+      messageId,
+      remoteMs,
+      localMetaMs,
+      cachedLen,
+      remoteSize: peek.size,
+    };
+  }
+
+  return { skip: false, peek, cachedLen, localMetaMs };
 }
 
 /** Add posters from secondary into primary where primary has no entry (set union). */
@@ -468,6 +527,12 @@ function scheduleRemoteThumbsRefresh(client, chatId) {
     thumbsBootLog('remoteRefresh-start', { chatId });
     const refreshDone = createThumbsBootTimer('remoteRefresh');
     try {
+      const skipCheck = await shouldSkipRemoteThumbsDownload(client, chatId, slot);
+      if (skipCheck.skip) {
+        thumbsBootLog('remoteRefresh-skipped', { chatId, ...skipCheck });
+        refreshDone({ skipped: true, posterCount: listPosterKeys(slot.db).length });
+        return;
+      }
       if (!slot.SQL) {
         slot.SQL = await loadSqlModule();
       }

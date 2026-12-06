@@ -1,7 +1,6 @@
 const DB_NAME = 'gramsafe-thumbnails';
 const DB_VERSION = 1;
 const STORE = 'posters';
-const MAX_ENTRIES = 300;
 
 function cacheKey(chatId, messageId) {
   return `${chatId}:${messageId}`;
@@ -38,25 +37,6 @@ function withStore(mode, fn) {
           .catch(reject);
       }),
   );
-}
-
-function evictOldest(store, removeCount) {
-  return new Promise((resolve, reject) => {
-    const index = store.index('accessedAt');
-    const cursorReq = index.openCursor();
-    let removed = 0;
-    cursorReq.onsuccess = (event) => {
-      const cursor = event.target.result;
-      if (!cursor || removed >= removeCount) {
-        resolve();
-        return;
-      }
-      store.delete(cursor.primaryKey);
-      removed += 1;
-      cursor.continue();
-    };
-    cursorReq.onerror = () => reject(cursorReq.error);
-  });
 }
 
 /**
@@ -194,12 +174,6 @@ export async function setCachedPoster(
   let wrote = false;
 
   await withStore('readwrite', async (store) => {
-    const count = await new Promise((resolve, reject) => {
-      const req = store.count();
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-
     const existing = await new Promise((resolve, reject) => {
       const req = store.get(key);
       req.onsuccess = () => resolve(req.result);
@@ -208,10 +182,6 @@ export async function setCachedPoster(
 
     if (existing?.blob && !overwrite) {
       return;
-    }
-
-    if (!existing && count >= MAX_ENTRIES) {
-      await evictOldest(store, count - MAX_ENTRIES + 1);
     }
 
     store.put({

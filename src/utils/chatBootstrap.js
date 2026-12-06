@@ -21,19 +21,27 @@ export async function runChatStorageBootstrap({ loadMetadata, client, chatId }) 
     console.warn('sql.js preload failed (will retry with thumbs load):', error);
   });
 
-  const metadataDone = createThumbsBootTimer('chatBootstrap-metadata');
-  await loadMetadata();
-  metadataDone({ chatId });
-
-  thumbsBootLog('chatBootstrap-thumbs-start', { chatId, background: true });
+  thumbsBootLog('chatBootstrap-thumbs-start', {
+    chatId,
+    background: true,
+    parallelWithMetadata: true,
+  });
   const thumbsDone = createThumbsBootTimer('chatBootstrap-thumbs');
-  ensureTelegramThumbsStore(client, chatId)
+  const thumbsPromise = ensureTelegramThumbsStore(client, chatId)
     .then((result) => {
       thumbsDone({ posterCount: result.posterCount, chatId, background: true });
+      return result;
     })
     .catch((error) => {
       thumbsDone({ chatId, error: error?.message || String(error), background: true });
       console.warn('Background thumbs bootstrap failed:', error);
+      throw error;
     });
+
+  const metadataDone = createThumbsBootTimer('chatBootstrap-metadata');
+  await loadMetadata();
+  metadataDone({ chatId });
+
+  void thumbsPromise;
   return { posterCount: 0, background: true };
 }
