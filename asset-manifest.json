@@ -1,10 +1,10 @@
 {
   "files": {
-    "main.js": "/telegramdrive/static/js/main.b49a39ac.js",
+    "main.js": "/telegramdrive/static/js/main.f9b64b27.js",
     "static/css/546.018b489d.chunk.css": "/telegramdrive/static/css/546.018b489d.chunk.css",
     "static/js/546.cc8cb2ad.chunk.js": "/telegramdrive/static/js/546.cc8cb2ad.chunk.js",
     "static/css/784.8cb7eb68.chunk.css": "/telegramdrive/static/css/784.8cb7eb68.chunk.css",
-    "static/js/784.07518b51.chunk.js": "/telegramdrive/static/js/784.07518b51.chunk.js",
+    "static/js/784.6da37c51.chunk.js": "/telegramdrive/static/js/784.6da37c51.chunk.js",
     "static/js/381.4eede007.chunk.js": "/telegramdrive/static/js/381.4eede007.chunk.js",
     "static/js/453.55469424.chunk.js": "/telegramdrive/static/js/453.55469424.chunk.js",
     "static/js/28.04635cba.chunk.js": "/telegramdrive/static/js/28.04635cba.chunk.js",
@@ -14,11 +14,11 @@
     "static/js/274.58d83b7d.chunk.js": "/telegramdrive/static/js/274.58d83b7d.chunk.js",
     "index.html": "/telegramdrive/index.html",
     "static/media/GramSafeLogo.svg": "/telegramdrive/static/media/GramSafeLogo.ef515d79252a087ef623e9be95e97325.svg",
-    "main.b49a39ac.js.map": "/telegramdrive/static/js/main.b49a39ac.js.map",
+    "main.f9b64b27.js.map": "/telegramdrive/static/js/main.f9b64b27.js.map",
     "546.018b489d.chunk.css.map": "/telegramdrive/static/css/546.018b489d.chunk.css.map",
     "546.cc8cb2ad.chunk.js.map": "/telegramdrive/static/js/546.cc8cb2ad.chunk.js.map",
     "784.8cb7eb68.chunk.css.map": "/telegramdrive/static/css/784.8cb7eb68.chunk.css.map",
-    "784.07518b51.chunk.js.map": "/telegramdrive/static/js/784.07518b51.chunk.js.map",
+    "784.6da37c51.chunk.js.map": "/telegramdrive/static/js/784.6da37c51.chunk.js.map",
     "381.4eede007.chunk.js.map": "/telegramdrive/static/js/381.4eede007.chunk.js.map",
     "453.55469424.chunk.js.map": "/telegramdrive/static/js/453.55469424.chunk.js.map",
     "28.04635cba.chunk.js.map": "/telegramdrive/static/js/28.04635cba.chunk.js.map",
@@ -28,6 +28,6 @@
     "274.58d83b7d.chunk.js.map": "/telegramdrive/static/js/274.58d83b7d.chunk.js.map"
   },
   "entrypoints": [
-    "static/js/main.b49a39ac.js"
+    "static/js/main.f9b64b27.js"
   ]
 }
