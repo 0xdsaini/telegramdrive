@@ -3,6 +3,7 @@ import {
   clampIndex,
   interpretExplorerKey,
   moveSelection,
+  nextGridVideoFileName,
   selectionIndexAfterPathChange,
   shouldClearExplorerGridSelection,
   shouldIgnoreExplorerShortcuts,
@@ -15,6 +16,24 @@ describe('buildExplorerGridItems', () => {
       files: [{ filename: 'x.txt' }],
     });
     expect(items.map((i) => i.key)).toEqual(['folder:a', 'folder:b', 'file:x.txt']);
+  });
+});
+
+describe('nextGridVideoFileName', () => {
+  const folder = {
+    subfolders: [{ name: 'sub' }],
+    files: [
+      { filename: 'notes.txt' },
+      { filename: 'one.mp4' },
+      { filename: 'two.mkv' },
+      { filename: 'song.mp3' },
+    ],
+  };
+
+  it('returns the next video in grid order', () => {
+    expect(nextGridVideoFileName(folder, 'one.mp4')).toBe('two.mkv');
+    expect(nextGridVideoFileName(folder, 'two.mkv')).toBe(null);
+    expect(nextGridVideoFileName(folder, 'notes.txt')).toBe('one.mp4');
   });
 });
 

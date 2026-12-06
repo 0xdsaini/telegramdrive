@@ -38,6 +38,10 @@ import {
   lockPortraitForPlayback,
   unlockPlaybackOrientation,
 } from '../../utils/playbackOrientation';
+import {
+  readGridAutoplayEnabled,
+  writeGridAutoplayEnabled,
+} from '../../utils/videoAutoplayPreference';
 import VideoSubtitleOverlay from './VideoSubtitleOverlay';
 import './VideoPlayerModal.css';
 
@@ -128,6 +132,7 @@ const VideoPlayerModal = ({
   playerOnly = false,
   playMediaChatId = null,
   playMediaMessageId = null,
+  onAutoplayNext = null,
 }) => {
   const stageRef = useRef(null);
   const videoRef = useRef(null);
@@ -145,6 +150,8 @@ const VideoPlayerModal = ({
   const progressRef = useRef(null);
   const playbackRetryRef = useRef(false);
   const preparePlaybackRef = useRef(preparePlayback);
+  const onAutoplayNextRef = useRef(onAutoplayNext);
+  const gridAutoplayEnabledRef = useRef(readGridAutoplayEnabled());
   const tapGestureRef = useRef({ pending: null, lastAt: 0, lastSide: null });
   const lastTouchAtRef = useRef(0);
   const touchSessionRef = useRef({ controlsVisible: true, width: 0 });
@@ -164,6 +171,10 @@ const VideoPlayerModal = ({
   useEffect(() => {
     preparePlaybackRef.current = preparePlayback;
   }, [preparePlayback]);
+
+  useEffect(() => {
+    onAutoplayNextRef.current = onAutoplayNext;
+  }, [onAutoplayNext]);
 
   const [lastVideoError, setLastVideoError] = useState('');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -191,6 +202,16 @@ const VideoPlayerModal = ({
   const [subtitleTrackChoices, setSubtitleTrackChoices] = useState([]);
   const [selectedSubtitleTrackKey, setSelectedSubtitleTrackKey] = useState(SUBTITLE_OFF_KEY);
   const [videoContextMenu, setVideoContextMenu] = useState(null);
+  const [gridAutoplayEnabled, setGridAutoplayEnabled] = useState(() => readGridAutoplayEnabled());
+
+  useEffect(() => {
+    gridAutoplayEnabledRef.current = gridAutoplayEnabled;
+  }, [gridAutoplayEnabled]);
+
+  const setGridAutoplay = useCallback((enabled) => {
+    writeGridAutoplayEnabled(enabled);
+    setGridAutoplayEnabled(enabled);
+  }, []);
 
   useEffect(() => {
     if (!videoContextMenu) return undefined;
@@ -1154,6 +1175,9 @@ const VideoPlayerModal = ({
         }
         if (name === 'playing') setIsWaiting(false);
         if (name === 'waiting') setIsWaiting(true);
+        if (name === 'ended' && gridAutoplayEnabledRef.current && onAutoplayNextRef.current) {
+          onAutoplayNextRef.current();
+        }
         syncUi();
       };
       video.addEventListener(name, fn);
@@ -1336,9 +1360,11 @@ const VideoPlayerModal = ({
   const absoluteStreamUrl = open ? getAbsoluteStreamUrl(streamUrl) : null;
   const showAudioTrackMenu = !audioOnly && audioTrackChoices.length >= 2;
   const showSubtitleTrackMenu = !audioOnly && subtitleTrackChoices.length >= 2;
+  const showGridAutoplayMenu = Boolean(onAutoplayNext);
   const settingsMenuExtraClass = [
     showAudioTrackMenu ? ' yt-player-settings-menu--with-audio' : '',
     showSubtitleTrackMenu ? ' yt-player-settings-menu--with-subtitles' : '',
+    showGridAutoplayMenu ? ' yt-player-settings-menu--with-autoplay' : '',
   ].join('');
 
   const renderSettingsMenu = (positionClass) => (
@@ -1408,6 +1434,36 @@ const VideoPlayerModal = ({
               </button>
             </li>
           ))}
+        </>
+      ) : null}
+      {showGridAutoplayMenu ? (
+        <>
+          <li className="yt-player-settings-menu-divider" role="separator" />
+          <li className="yt-player-settings-menu-heading" role="presentation">
+            Autoplay next
+          </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={gridAutoplayEnabled}
+              className={gridAutoplayEnabled ? 'is-active' : ''}
+              onClick={() => setGridAutoplay(true)}
+            >
+              On
+            </button>
+          </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={!gridAutoplayEnabled}
+              className={!gridAutoplayEnabled ? 'is-active' : ''}
+              onClick={() => setGridAutoplay(false)}
+            >
+              Off
+            </button>
+          </li>
         </>
       ) : null}
     </ul>

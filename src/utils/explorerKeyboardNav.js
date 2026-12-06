@@ -1,3 +1,5 @@
+import { isVideoFileName } from './mimeTypes';
+
 const FOCUSABLE_FORM_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON']);
 
 /**
@@ -31,6 +33,23 @@ export function buildExplorerGridItems(currentFolder) {
   }
 
   return items;
+}
+
+/** Next video filename after `currentFileName` in explorer grid order (folders included). */
+export function nextGridVideoFileName(currentFolder, currentFileName) {
+  if (!currentFolder || !currentFileName) return null;
+  const items = buildExplorerGridItems(currentFolder);
+  const currentIdx = items.findIndex(
+    (item) => item.type === 'file' && item.name === currentFileName,
+  );
+  if (currentIdx < 0) return null;
+  for (let i = currentIdx + 1; i < items.length; i += 1) {
+    const item = items[i];
+    if (item.type === 'file' && isVideoFileName(item.name)) {
+      return item.name;
+    }
+  }
+  return null;
 }
 
 export function gridItemsSignature(items) {

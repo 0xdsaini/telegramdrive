@@ -68,7 +68,10 @@ import { TelegramContext } from '../../context/TelegramContext';
 import UntrackedFilesPanel, { useUntrackedFiles } from './UntrackedFilesPanel';
 import UntrackedFilesToggle from './UntrackedFilesToggle';
 import { useExplorerKeyboardNav } from './useExplorerKeyboardNav';
-import { shouldClearExplorerGridSelection } from '../../utils/explorerKeyboardNav';
+import {
+  nextGridVideoFileName,
+  shouldClearExplorerGridSelection,
+} from '../../utils/explorerKeyboardNav';
 import { isDesktopFinePointer } from '../../utils/deviceInput';
 import { buildPlayMediaPageUrl } from '../../utils/playMediaUrl';
 import {
@@ -1751,6 +1754,15 @@ const FileExplorer = () => {
     void openStreamForFile(fileName, e);
   };
 
+  const handleAutoplayNext = useCallback(() => {
+    const playingName = streamPlayer.title;
+    if (!playingName || !currentFolder) return;
+    const nextName = nextGridVideoFileName(currentFolder, playingName);
+    if (nextName) {
+      void openStreamForFile(nextName, null);
+    }
+  }, [currentFolder, streamPlayer.title, openStreamForFile]);
+
   keyboardOpenFileRef.current = (fileName) => {
     if (isStreamableMediaFileName(fileName)) {
       void openStreamForFile(fileName, null);
@@ -2151,6 +2163,7 @@ const FileExplorer = () => {
         playMediaChatId={streamPlayer.chatId}
         playMediaMessageId={streamPlayer.messageId}
         preparePlayback={preparePlayback}
+        onAutoplayNext={handleAutoplayNext}
         onClose={() => {
           urlWriteModeRef.current = 'replace';
           if (streamPlayer.fileId != null) {
