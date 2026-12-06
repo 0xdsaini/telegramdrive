@@ -7,7 +7,7 @@ import { isAuthKeyDuplicatedError } from '../utils/gramErrors';
 const SESSION_KEY = 'gramjs_string_session';
 
 /**
- * MTProto client (GramJS) with TDLib-shaped `send()` for the existing React app.
+ * GramJS MTProto client. Exposes legacy `send({ '@type' })` for older call sites plus `beginQrLogin()` etc.
  */
 export async function createGramTelegramClient() {
   const savedSession = localStorage.getItem(SESSION_KEY) || '';

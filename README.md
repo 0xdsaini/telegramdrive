@@ -67,7 +67,7 @@ Telegram Drive works best with a **supergroup**. A normal small group hits limit
 ### Step 2 — Sign in and choose your drive
 
 1. Open the [demo link](https://0xdsaini.github.io/telegramdrive).
-2. Enter your phone number (with country code, e.g. `+91…`) and the **login code** Telegram sends you—same as logging into Telegram elsewhere.
+2. **QR code (default):** Open Telegram on your phone → **Settings → Devices → Link Desktop Device**, then scan the code on screen. Or use **Log in with phone number** and enter your number (with country code, e.g. `+91…`) plus the **login code** Telegram sends you.
 3. Pick the **supergroup** you prepared. That group becomes your drive for this browser.
 4. Wait briefly while the app loads your folder tree from Telegram (**Syncing from Telegram…**).
 
@@ -187,7 +187,7 @@ npm run deploy    # build + publish to gh-pages branch
 | Layer | Choice |
 | --- | --- |
 | UI | React 19, Create React App + CRACO |
-| Telegram | `telegram` (GramJS), TDLib Web (`tdweb`), custom MTProto shims |
+| Telegram | `telegram` (GramJS / MTProto), legacy JSON compat shim for the UI |
 | Streaming | Service worker (`progressive-sw.js`), stream bridge utilities |
 | Local data | `sql.js` (thumbnails), `localStorage` (preferences) |
 | Deploy | GitHub Pages (`gh-pages`, CI on `main`) |
@@ -207,7 +207,7 @@ src/
   utils/               URLs, streaming, thumbnails, file tree
 public/
   progressive-sw.js    Byte-range streaming
-  tdweb.js             TDLib WASM loader
+  app-logo.svg         Brand assets
 ```
 
 ### Developer troubleshooting
@@ -215,7 +215,7 @@ public/
 | Symptom | Things to try |
 | --- | --- |
 | Stream won’t start | Hard-refresh; correct GitHub Pages base URL; service worker in DevTools |
-| Stuck on “Syncing from Telegram…” | Metadata message in group; network tab for TDLib errors |
+| Stuck on “Syncing from Telegram…” | Metadata message in group; network tab for MTProto errors |
 | Login fails | API ID/hash; phone with `+` country code |
 | Deletes don’t remove chat files | Dry Mode on (expected) |
 

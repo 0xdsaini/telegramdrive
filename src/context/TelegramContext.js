@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { createEmptyFileStructure } from '../utils/fileStructureUtils';
 import { clearGramSession } from '../mtproto/gramTelegramClient';
+import { clearPersistedAuthCard } from '../components/Auth/authFlow';
 import { clearDocumentRegistry } from '../mtproto/documentRegistry';
 import { clearMetadataMessageIdsFromLocalStorage } from '../utils/metadataStorageMessage';
 
@@ -27,6 +28,10 @@ export const TelegramProvider = ({ children }) => {
   const [isConnected, setIsConnected] = useState(false);
   /** connecting | ready | signed_out */
   const [clientStatus, setClientStatus] = useState('connecting');
+  /** tg://login?token=… while waiting for QR scan */
+  const [qrLoginLink, setQrLoginLink] = useState(null);
+  const [passwordHint, setPasswordHint] = useState('');
+  const [needsTwoFactor, setNeedsTwoFactor] = useState(false);
   const [messageId, setMessageId] = useState(null);
 
   // Chat selection state
@@ -110,6 +115,9 @@ export const TelegramProvider = ({ children }) => {
       setIsThumbsStoreLoaded(false);
       setIsConnected(false);
       setClientStatus('signed_out');
+      setQrLoginLink(null);
+      setPasswordHint('');
+      setNeedsTwoFactor(false);
       setMessageId(null);
       setSelectedChatId(null);
       setSelectedChatName(null);
@@ -121,6 +129,7 @@ export const TelegramProvider = ({ children }) => {
       // Clear message ID from localStorage
       clearMetadataMessageIdsFromLocalStorage();
       clearGramSession();
+      clearPersistedAuthCard();
       clearDocumentRegistry();
       
       // delete all files from the file system
@@ -213,6 +222,12 @@ export const TelegramProvider = ({ children }) => {
     setIsConnected,
     clientStatus,
     setClientStatus,
+    qrLoginLink,
+    setQrLoginLink,
+    passwordHint,
+    setPasswordHint,
+    needsTwoFactor,
+    setNeedsTwoFactor,
     messageId,
     setMessageId,
     updateFileStructure,

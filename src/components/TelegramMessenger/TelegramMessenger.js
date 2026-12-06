@@ -84,6 +84,9 @@ const TelegramMessenger = () => {
     setTelegramClient,
     setIsConnected: setContextIsConnected,
     setClientStatus,
+    setQrLoginLink,
+    setPasswordHint,
+    setNeedsTwoFactor,
     setMessageId: setContextMessageId,
     selectedChatId,
     setSelectedChatId,
@@ -402,7 +405,7 @@ const TelegramMessenger = () => {
     }
   }, [findMessageId, selectedChatId, setIsThumbsStoreLoaded]);
 
-  // Initialize MTProto (GramJS) with TDLib-compat shim for the rest of the app
+  // Initialize GramJS MTProto client (legacy compat send() wrapper for the React app)
   useEffect(() => {
     let cancelled = false;
     let releaseGramLock = () => {};
@@ -485,11 +488,25 @@ const TelegramMessenger = () => {
         }
 
         clientRef.current = client;
-        setTelegramClient(client);
         window.tdClient = client;
 
         client.onUpdate = (update) => {
           if (!update || typeof update !== 'object') return;
+
+          if (update['@type'] === 'updateQrLoginLink') {
+            setQrLoginLink(update.link || null);
+            setStatus('Scan the QR code with Telegram');
+            setAuthState('waitQrCode');
+            return;
+          }
+
+          if (update['@type'] === 'updateNeedsTwoFactor') {
+            setNeedsTwoFactor(true);
+            setPasswordHint(update.password_hint || '');
+            setStatus('Two-step verification required');
+            setAuthState('waitPassword');
+            return;
+          }
 
           if (update['@type'] === 'updateMessageSendSucceeded') {
             debugLog('Message sent successfully:', update.message);
@@ -506,14 +523,30 @@ const TelegramMessenger = () => {
           const currentAuthState = update.authorization_state['@type'];
           switch (currentAuthState) {
             case 'authorizationStateWaitPhoneNumber':
+              setQrLoginLink(null);
               setStatus('Please enter your phone number');
               setAuthState('waitPhoneNumber');
               break;
+            case 'authorizationStateWaitOtherDeviceConfirmation':
+              setQrLoginLink(update.authorization_state.link || null);
+              setStatus('Scan the QR code with Telegram');
+              setAuthState('waitQrCode');
+              break;
+            case 'authorizationStateWaitPassword':
+              setNeedsTwoFactor(true);
+              setPasswordHint(update.authorization_state.password_hint || '');
+              setStatus('Two-step verification required');
+              setAuthState('waitPassword');
+              break;
             case 'authorizationStateWaitCode':
+              setQrLoginLink(null);
               setStatus('Please enter the verification code');
               setAuthState('waitCode');
               break;
             case 'authorizationStateReady':
+              setQrLoginLink(null);
+              setPasswordHint('');
+              setNeedsTwoFactor(false);
               onAuthorized();
               break;
             case 'authorizationStateClosed':
@@ -528,6 +561,12 @@ const TelegramMessenger = () => {
               break;
           }
         };
+
+        if (typeof client.addQrLoginLinkHandler === 'function') {
+          client.addQrLoginLinkHandler((link) => setQrLoginLink(link || null));
+        }
+
+        setTelegramClient(client);
 
         if (client._gram && (await client._gram.checkAuthorization())) {
           await onAuthorized();
