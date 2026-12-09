@@ -1,33 +1,33 @@
 {
   "files": {
-    "main.js": "/telegramdrive/static/js/main.ee684655.js",
+    "main.js": "/telegramdrive/static/js/main.3059c75f.js",
     "static/css/546.018b489d.chunk.css": "/telegramdrive/static/css/546.018b489d.chunk.css",
     "static/js/546.0396eecf.chunk.js": "/telegramdrive/static/js/546.0396eecf.chunk.js",
     "static/css/784.427c7e35.chunk.css": "/telegramdrive/static/css/784.427c7e35.chunk.css",
-    "static/js/784.f5d084f3.chunk.js": "/telegramdrive/static/js/784.f5d084f3.chunk.js",
+    "static/js/784.d90f464f.chunk.js": "/telegramdrive/static/js/784.d90f464f.chunk.js",
     "static/js/381.a8fc3599.chunk.js": "/telegramdrive/static/js/381.a8fc3599.chunk.js",
     "static/js/453.55469424.chunk.js": "/telegramdrive/static/js/453.55469424.chunk.js",
     "static/js/28.04635cba.chunk.js": "/telegramdrive/static/js/28.04635cba.chunk.js",
     "static/js/360.729f3dcd.chunk.js": "/telegramdrive/static/js/360.729f3dcd.chunk.js",
     "static/js/129.d1a8307f.chunk.js": "/telegramdrive/static/js/129.d1a8307f.chunk.js",
-    "static/css/112.2664fa27.chunk.css": "/telegramdrive/static/css/112.2664fa27.chunk.css",
+    "static/css/112.0fae34ca.chunk.css": "/telegramdrive/static/css/112.0fae34ca.chunk.css",
     "static/js/112.e6b7231a.chunk.js": "/telegramdrive/static/js/112.e6b7231a.chunk.js",
     "index.html": "/telegramdrive/index.html",
     "static/media/GramSafeLogo.svg": "/telegramdrive/static/media/GramSafeLogo.ef515d79252a087ef623e9be95e97325.svg",
-    "main.ee684655.js.map": "/telegramdrive/static/js/main.ee684655.js.map",
+    "main.3059c75f.js.map": "/telegramdrive/static/js/main.3059c75f.js.map",
     "546.018b489d.chunk.css.map": "/telegramdrive/static/css/546.018b489d.chunk.css.map",
     "546.0396eecf.chunk.js.map": "/telegramdrive/static/js/546.0396eecf.chunk.js.map",
     "784.427c7e35.chunk.css.map": "/telegramdrive/static/css/784.427c7e35.chunk.css.map",
-    "784.f5d084f3.chunk.js.map": "/telegramdrive/static/js/784.f5d084f3.chunk.js.map",
+    "784.d90f464f.chunk.js.map": "/telegramdrive/static/js/784.d90f464f.chunk.js.map",
     "381.a8fc3599.chunk.js.map": "/telegramdrive/static/js/381.a8fc3599.chunk.js.map",
     "453.55469424.chunk.js.map": "/telegramdrive/static/js/453.55469424.chunk.js.map",
     "28.04635cba.chunk.js.map": "/telegramdrive/static/js/28.04635cba.chunk.js.map",
     "360.729f3dcd.chunk.js.map": "/telegramdrive/static/js/360.729f3dcd.chunk.js.map",
     "129.d1a8307f.chunk.js.map": "/telegramdrive/static/js/129.d1a8307f.chunk.js.map",
-    "112.2664fa27.chunk.css.map": "/telegramdrive/static/css/112.2664fa27.chunk.css.map",
+    "112.0fae34ca.chunk.css.map": "/telegramdrive/static/css/112.0fae34ca.chunk.css.map",
     "112.e6b7231a.chunk.js.map": "/telegramdrive/static/js/112.e6b7231a.chunk.js.map"
   },
   "entrypoints": [
-    "static/js/main.ee684655.js"
+    "static/js/main.3059c75f.js"
   ]
 }
