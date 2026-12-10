@@ -5,6 +5,7 @@ import { captureVideoPosterFromStream } from '../../utils/captureVideoPosterFrom
 import { subscribePlaybackIdle } from '../../utils/streamBridge';
 import { formatVideoDuration } from '../../utils/mimeTypes';
 import { THUMBS_STORE_UPDATED_EVENT } from '../../utils/telegramThumbsStore';
+import { isTvMode } from '../../utils/tvMode';
 
 function scheduleBackgroundWork(fn) {
   if (typeof requestIdleCallback === 'function') {
@@ -57,7 +58,7 @@ const VideoPosterTile = ({
 
   useEffect(() => {
     const el = rootRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
+    if (isTvMode() || !el || typeof IntersectionObserver === 'undefined') {
       setVisible(true);
       return undefined;
     }
@@ -132,7 +133,7 @@ const VideoPosterTile = ({
           return;
         }
 
-        if (fileName) {
+        if (fileName && !isTvMode()) {
           setFailed(false);
           backfillIdleRef.current = scheduleBackgroundWork(() => {
             if (cancelled || objectUrlRef.current) {

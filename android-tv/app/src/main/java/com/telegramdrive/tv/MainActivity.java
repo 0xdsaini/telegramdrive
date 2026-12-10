@@ -101,9 +101,14 @@ public class MainActivity extends AppCompatActivity {
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             webView.evaluateJavascript(
-                    "window.dispatchEvent(new KeyboardEvent('keydown',{"
+                    "(function(){try{"
+                            + "if(window.__tgTvRequestBack&&window.__tgTvRequestBack())"
+                            + "return 'handled';"
+                            + "}catch(e){}"
+                            + "window.dispatchEvent(new KeyboardEvent('keydown',{"
                             + "key:'Back',bubbles:true,cancelable:true,keyCode:4"
-                            + "}));",
+                            + "}));"
+                            + "return 'keydown';})();",
                     null
             );
             return true;

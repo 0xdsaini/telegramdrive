@@ -74,6 +74,7 @@ import {
 } from '../../utils/explorerKeyboardNav';
 import { isDesktopFinePointer } from '../../utils/deviceInput';
 import { isTvMode } from '../../utils/tvMode';
+import { setTvBackHandler } from '../../utils/tvBackBridge';
 import { buildPlayMediaPageUrl } from '../../utils/playMediaUrl';
 import {
   parseExplorerUrlFromLocation,
@@ -826,6 +827,9 @@ const FileExplorer = () => {
   // This function is no longer needed as we're using the TelegramContext
   // to manage the file structure
 
+  const streamPlayerOpenRef = useRef(false);
+  streamPlayerOpenRef.current = streamPlayer.open;
+
   const closeStreamPlayer = useCallback(() => {
     clearSidecarSubtitleState();
     setStreamPlayer((prev) => {
@@ -891,6 +895,25 @@ const FileExplorer = () => {
       highlightExitedFolderOnUp: true,
     });
   }, [currentPath, fileStructure]);
+
+  useEffect(() => {
+    if (!tvBrowseOnly) {
+      setTvBackHandler(null);
+      return undefined;
+    }
+    setTvBackHandler(() => {
+      if (streamPlayerOpenRef.current) {
+        closeStreamPlayer();
+        return true;
+      }
+      if (currentPath !== '/') {
+        goToParent();
+        return true;
+      }
+      return false;
+    });
+    return () => setTvBackHandler(null);
+  }, [tvBrowseOnly, currentPath, closeStreamPlayer, goToParent]);
 
   const {
     selectedIndex,

@@ -3,6 +3,72 @@
 body.tv-mode,
 body.tv-mode .app-container {
   overflow: hidden;
+  background: #0f1419;
+  color: #e8eaed;
+}
+
+body.tv-mode .file-explorer {
+  background-color: #0f1419;
+  color: #e8eaed;
+}
+
+body.tv-mode .file-explorer-nav {
+  background-color: #1a2332;
+  border-bottom-color: #2a3a4f;
+}
+
+body.tv-mode .file-explorer-header {
+  background-color: #1a2332;
+  border-bottom: 1px solid #2a3a4f;
+  box-shadow: none;
+}
+
+body.tv-mode .group-indicator {
+  background-color: #243044;
+  border-color: #3a4d66;
+  color: #e8eaed;
+}
+
+body.tv-mode .breadcrumb-item {
+  color: #aeb9c8;
+}
+
+body.tv-mode .breadcrumb-item:hover {
+  color: #5eb8f0;
+}
+
+body.tv-mode .file-explorer-content {
+  background-color: #0f1419;
+}
+
+body.tv-mode .file-item {
+  background: #1e2a3a;
+  border: 1px solid #2d3d52;
+  color: #e8eaed;
+}
+
+body.tv-mode .file-name {
+  color: #e8eaed;
+}
+
+body.tv-mode .parent-folder-drop-area {
+  background: #1e2a3a;
+  border: 1px solid #2d3d52;
+  color: #e8eaed;
+}
+
+body.tv-mode .video-card-shell {
+  min-height: 108px;
+  background: linear-gradient(145deg, #1a3a52 0%, #0f1419 100%);
+}
+
+body.tv-mode .file-item--video .video-card-hover-play,
+body.tv-mode .file-item--audio .video-card-hover-play {
+  opacity: 1;
+}
+
+body.tv-mode .file-item-icon-wrap--fallback {
+  color: #0088cc;
 }
 
 body.tv-mode .file-explorer-container {
