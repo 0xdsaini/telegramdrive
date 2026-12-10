@@ -374,6 +374,9 @@ const FileExplorer = () => {
     if (urlSuppressRef.current) {
       return;
     }
+    if (tvBrowseOnly) {
+      return;
+    }
     const playingFile = streamPlayer.open && streamPlayer.title ? streamPlayer.title : null;
     const mode = urlWriteModeRef.current;
     urlWriteModeRef.current = 'replace';
@@ -2149,15 +2152,17 @@ const FileExplorer = () => {
                     onSelect={() => setSelectedIndex(index)}
                     onPlay={handleStreamPlay}
                     fileHref={
-                      isStreamable && file.message_id && selectedChatId
-                        ? buildPlayMediaPageUrl({
-                            chatId: selectedChatId,
-                            messageId: file.message_id,
-                            title: file.filename,
-                          })
-                        : isStreamable
-                          ? buildExplorerBrowserPathname(currentPath, file.filename)
-                          : undefined
+                      tvBrowseOnly
+                        ? undefined
+                        : isStreamable && file.message_id && selectedChatId
+                          ? buildPlayMediaPageUrl({
+                              chatId: selectedChatId,
+                              messageId: file.message_id,
+                              title: file.filename,
+                            })
+                          : isStreamable
+                            ? buildExplorerBrowserPathname(currentPath, file.filename)
+                            : undefined
                     }
                     onDownload={handleDownloadFile}
                     onRename={handleRenameFile}

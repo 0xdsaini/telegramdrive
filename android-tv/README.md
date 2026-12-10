@@ -69,5 +69,6 @@ The script copies `build/` into `app/src/main/assets/` (not committed; `.gitigno
 ## Troubleshooting
 
 - **Blank screen** — Run `npm run build:android-tv` so `assets/index.html` exists.
-- **Video won’t play** — Wait for “Loading folders…” to finish; first play may need a few seconds while the service worker claims. Reboot app once after install.
+- **Video won’t play / no service worker** — APK **1.0.1-tv+** wires `ServiceWorkerClient` to the asset loader so `progressive-sw.js` can register. In chrome://inspect console: `navigator.serviceWorker.controller` should be non-null after launch (reload once if needed).
+- **Stuck player / Back** — Force stop the app; **1.0.2-tv+** keeps the URL at `/assets/index.html?tv=1` instead of `folder/file.mkv`.
 - **WASM / SQL** — WebView must serve `.wasm` with correct MIME; the asset loader handles this. Avoid opening the APK on very old WebView versions below Chrome 80.

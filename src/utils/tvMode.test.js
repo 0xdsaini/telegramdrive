@@ -1,4 +1,4 @@
-import { isTvMode, persistTvMode } from './tvMode';
+import { isTvMode, persistTvMode, stabilizeTvShellUrl } from './tvMode';
 
 describe('tvMode', () => {
   const original = window.TelegramDriveTV;
@@ -19,5 +19,13 @@ describe('tvMode', () => {
     expect(isTvMode()).toBe(true);
     persistTvMode();
     expect(localStorage.getItem('tg-drive-tv')).toBe('1');
+  });
+
+  it('stabilizeTvShellUrl resets fake file paths under /assets', () => {
+    window.TelegramDriveTV = true;
+    window.history.replaceState({}, '', '/assets/Movies/clip.mkv?tv=1');
+    expect(stabilizeTvShellUrl()).toBe(true);
+    expect(window.location.pathname).toBe('/assets/index.html');
+    expect(window.location.search).toBe('?tv=1');
   });
 });

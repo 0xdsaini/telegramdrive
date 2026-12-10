@@ -1,11 +1,15 @@
 package com.telegramdrive.tv;
 
 import android.annotation.SuppressLint;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.annotation.Nullable;
@@ -15,7 +19,7 @@ import androidx.webkit.WebViewClientCompat;
 
 /**
  * Sideload Android TV shell: bundled React app over https://appassets.androidplatform.net/
- * so service workers and streaming work on older WebViews (API 24+).
+ * ServiceWorkerClient routes SW script + /stream/ fetches through WebViewAssetLoader.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -29,6 +33,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
+
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#0f1419"));
         webView.setFocusable(true);
@@ -39,6 +48,14 @@ public class MainActivity extends AppCompatActivity {
         final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
+
+        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+            @Nullable
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+        });
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -55,7 +72,7 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebViewClient(new WebViewClientCompat() {
             @Nullable
             @Override
-            public android.webkit.WebResourceResponse shouldInterceptRequest(
+            public WebResourceResponse shouldInterceptRequest(
                     WebView view,
                     WebResourceRequest request
             ) {
@@ -84,8 +101,9 @@ public class MainActivity extends AppCompatActivity {
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             webView.evaluateJavascript(
-                    "window.dispatchEvent(new KeyboardEvent('keydown',"
-                            + "{key:'Back',bubbles:true,cancelable:true,keyCode:4}));",
+                    "window.dispatchEvent(new KeyboardEvent('keydown',{"
+                            + "key:'Back',bubbles:true,cancelable:true,keyCode:4"
+                            + "}));",
                     null
             );
             return true;

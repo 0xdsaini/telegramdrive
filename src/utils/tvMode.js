@@ -48,3 +48,34 @@ export function persistTvMode() {
 export function useExplorerKeyboardChrome() {
   return isTvMode();
 }
+
+const TV_SHELL_ALLOWED = new Set(['/assets/', '/assets/index.html']);
+
+/**
+ * WebView treats path changes like real navigations. Reset fake file URLs
+ * (e.g. /assets/Folder/video.mkv) back to the stable TV shell entry.
+ * @returns {boolean} true if a redirect was applied
+ */
+export function stabilizeTvShellUrl() {
+  if (!isTvMode() || typeof window === 'undefined') {
+    return false;
+  }
+  const { pathname, search, hash } = window.location;
+  if (!pathname.startsWith('/assets')) {
+    return false;
+  }
+  if (TV_SHELL_ALLOWED.has(pathname)) {
+    return false;
+  }
+  const nextSearch = search && search.includes('tv=1') ? search : '?tv=1';
+  try {
+    window.history.replaceState(
+      { tgExplorer: true },
+      '',
+      `/assets/index.html${nextSearch}${hash}`,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
