@@ -18,6 +18,7 @@ import { installStreamDebugHelpers } from './utils/streamDebug';
 import { recordAppBoot } from './utils/reloadDebug';
 import MobileReloadDebugPanel from './components/Debug/MobileReloadDebugPanel';
 import { isTvMode, persistTvMode, stabilizeTvShellUrl } from './utils/tvMode';
+import { setTvBackHandler } from './utils/tvBackBridge';
 import './tvMode.css';
 
 // Component to handle app-level effects
@@ -30,6 +31,7 @@ const AppContent = () => {
     isFileStructureLoaded,
     telegramClient,
     clientStatus,
+    logout,
   } = useTelegram();
   
   // Clear TDLib download caches on tab close only (not on mount — avoids IDB contention with thumbs.db).
@@ -102,6 +104,29 @@ const AppContent = () => {
     selectedChatId,
     isFileStructureLoaded,
   });
+
+  useEffect(() => {
+    if (!isTvMode()) {
+      return undefined;
+    }
+    if (phase === 'drive') {
+      return undefined;
+    }
+    setTvBackHandler(() => 'exit');
+    return () => setTvBackHandler(null);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!isTvMode()) {
+      return undefined;
+    }
+    window.__tgTvLogout = () => {
+      void logout();
+    };
+    return () => {
+      delete window.__tgTvLogout;
+    };
+  }, [logout]);
 
   useEffect(() => {
     if (phase === 'drive') {

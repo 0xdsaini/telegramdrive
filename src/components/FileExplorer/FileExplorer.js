@@ -5,9 +5,10 @@ import React, {
   useLayoutEffect,
   useContext,
   useCallback,
+  useMemo,
 } from 'react';
 import './FileExplorer.css';
-import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink, FaTimes, FaSortAlphaDown } from 'react-icons/fa';
+import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink, FaTimes, FaSortAlphaDown, FaSignOutAlt } from 'react-icons/fa';
 import FileGridItem from './FileGridItem';
 import FolderGridItem from './FolderGridItem';
 import VideoPlayerModal from '../VideoPlayer/VideoPlayerModal';
@@ -311,8 +312,28 @@ const FileExplorer = () => {
     telegramClient,
     selectedChatId,
     clearDownloadedFiles,
-    isDryModeEnabled
+    isDryModeEnabled,
+    logout,
   } = useContext(TelegramContext);
+
+  const handleTvLogout = useCallback(() => {
+    void logout();
+  }, [logout]);
+
+  const tvExtraGridItems = useMemo(
+    () =>
+      tvBrowseOnly
+        ? [
+            {
+              type: 'tvAction',
+              action: 'logout',
+              name: 'Log out',
+              key: 'tv:logout',
+            },
+          ]
+        : [],
+    [tvBrowseOnly],
+  );
 
   useEffect(() => {
     if (!selectedChatId || !currentFolder?.files?.length) {
@@ -925,10 +946,16 @@ const FileExplorer = () => {
     currentPath,
     onOpenFolder: handleFolderClick,
     onOpenFile: (fileName) => keyboardOpenFileRef.current(fileName),
+    onTvAction: (action) => {
+      if (action === 'logout') {
+        handleTvLogout();
+      }
+    },
     onGoParent: goToParent,
     highlightExitedFolderOnUpRef,
     streamOpen: streamPlayer.open,
     untrackedPanelOpen: untrackedFilesState.isPanelVisible,
+    extraItems: tvExtraGridItems,
   });
 
   useEffect(() => {
@@ -2115,8 +2142,12 @@ const FileExplorer = () => {
         )}
         
         <div className="file-grid">
-          {currentFolder && currentFolder.subfolders && currentFolder.subfolders.length === 0 && 
-           currentFolder.files && currentFolder.files.length === 0 ? (
+          {currentFolder &&
+          currentFolder.subfolders &&
+          currentFolder.subfolders.length === 0 &&
+          currentFolder.files &&
+          currentFolder.files.length === 0 &&
+          !(tvBrowseOnly && gridItems.length > 0) ? (
             <div className={`empty-state ${isDragging ? 'drag-over' : ''}`}>
               <FaFolder style={{ fontSize: '48px', color: '#adb5bd', marginBottom: '16px' }} />
               <h3>This folder is empty</h3>
@@ -2134,6 +2165,28 @@ const FileExplorer = () => {
             <>
               {gridItems.map((item, index) => {
                 const keyboardSelected = showDesktopNavChrome && selectedIndex === index;
+
+                if (item.type === 'tvAction' && item.action === 'logout') {
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      ref={setItemRef(index)}
+                      className={[
+                        'file-item',
+                        'folder-item',
+                        'tv-logout-tile',
+                        keyboardSelected ? 'file-item--keyboard-selected' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={handleTvLogout}
+                    >
+                      <FaSignOutAlt aria-hidden />
+                      <span className="file-name">{item.name}</span>
+                    </button>
+                  );
+                }
 
                 if (item.type === 'folder') {
                   const folderName = item.name;

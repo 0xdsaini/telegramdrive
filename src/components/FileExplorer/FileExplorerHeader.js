@@ -1,6 +1,7 @@
 import React, { useContext } from 'react';
 import { TelegramContext } from '../../context/TelegramContext';
 import { FaSignOutAlt, FaFolder } from 'react-icons/fa';
+import { isTvMode } from '../../utils/tvMode';
 import './FileExplorerHeader.css';
 
 const FileExplorerHeader = () => {
@@ -10,8 +11,16 @@ const FileExplorerHeader = () => {
   } = useContext(TelegramContext);
 
   const handleLogout = () => {
-    if (window.confirm('Are you sure you want to log out? This will clear all downloaded files.')) {
-      logout();
+    if (isTvMode()) {
+      void logout();
+      return;
+    }
+    if (
+      window.confirm(
+        'Are you sure you want to log out? This will clear all downloaded files.',
+      )
+    ) {
+      void logout();
     }
   };
 

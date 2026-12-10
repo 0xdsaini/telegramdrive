@@ -126,6 +126,31 @@ public class MainActivity extends AppCompatActivity {
             );
             return true;
         }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == KeyEvent.KEYCODE_ENTER
+                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            webView.evaluateJavascript(
+                    "(function(){try{"
+                            + "if(window.__tgTvRequestOk&&window.__tgTvRequestOk())return 'handled';"
+                            + "}catch(e){}"
+                            + "window.dispatchEvent(new KeyboardEvent('keydown',{"
+                            + "key:'Enter',code:'Enter',bubbles:true,cancelable:true,keyCode:13"
+                            + "}));"
+                            + "return 'enter';})();",
+                    null
+            );
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            webView.evaluateJavascript(
+                    "(function(){try{"
+                            + "if(window.__tgTvLogout){window.__tgTvLogout();return 'logout';}"
+                            + "}catch(e){}"
+                            + "return 'none';})();",
+                    null
+            );
+            return true;
+        }
         return super.onKeyDown(keyCode, event);
     }
 

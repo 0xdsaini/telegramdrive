@@ -14,12 +14,17 @@ export function useExplorerKeyboardNav({
   currentPath,
   onOpenFolder,
   onOpenFile,
+  onTvAction,
   onGoParent,
   highlightExitedFolderOnUpRef,
   streamOpen,
   untrackedPanelOpen,
+  extraItems = [],
 }) {
-  const items = useMemo(() => buildExplorerGridItems(currentFolder), [currentFolder]);
+  const items = useMemo(
+    () => [...buildExplorerGridItems(currentFolder), ...extraItems],
+    [currentFolder, extraItems],
+  );
   const itemsSig = useMemo(() => gridItemsSignature(items), [items]);
 
   const [selectedIndex, setSelectedIndex] = useState(null);
@@ -136,6 +141,8 @@ export function useExplorerKeyboardNav({
         }
         if (item.type === 'folder') {
           onOpenFolder?.(item.name);
+        } else if (item.type === 'tvAction') {
+          onTvAction?.(item.action);
         } else {
           onOpenFile?.(item.name);
         }
@@ -188,7 +195,15 @@ export function useExplorerKeyboardNav({
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [streamOpen, untrackedPanelOpen, currentPath, onOpenFolder, onOpenFile, onGoParent]);
+  }, [
+    streamOpen,
+    untrackedPanelOpen,
+    currentPath,
+    onOpenFolder,
+    onOpenFile,
+    onTvAction,
+    onGoParent,
+  ]);
 
   return {
     selectedIndex,

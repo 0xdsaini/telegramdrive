@@ -53,9 +53,12 @@ Or copy the APK to a USB stick / send via `adb push` and open with a file manage
 | Key | Action |
 |-----|--------|
 | D-pad | Move selection in folders / group list |
-| OK / Enter | Open folder or play media |
-| Back | Parent folder, close player, or clear selection |
+| OK / Center | Open folder or play media; **pause/play** while video/audio is open |
+| Back | Parent folder, close player; **exit app** at drive root or on login / group pick (fresh restart) |
 | Play/Pause | Toggle playback when video/audio is open |
+| Menu | Log out (no confirmation dialog on TV) |
+
+In the file grid, focus the **Log out** row (last item) and press OK, or use **Menu** on the remote.
 
 ## Refresh web bundle only
 

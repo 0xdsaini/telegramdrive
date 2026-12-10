@@ -43,6 +43,8 @@ import {
   writeGridAutoplayEnabled,
 } from '../../utils/videoAutoplayPreference';
 import VideoSubtitleOverlay from './VideoSubtitleOverlay';
+import { isTvMode } from '../../utils/tvMode';
+import { setTvOkHandler } from '../../utils/tvOkBridge';
 import './VideoPlayerModal.css';
 
 const VIDEO_EVENTS = [
@@ -996,6 +998,17 @@ const VideoPlayerModal = ({
   }, [immersiveMode]);
 
   useEffect(() => {
+    if (!open || !isTvMode()) {
+      return undefined;
+    }
+    setTvOkHandler(() => {
+      togglePlay();
+      return true;
+    });
+    return () => setTvOkHandler(null);
+  }, [open, togglePlay]);
+
+  useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -1018,6 +1031,7 @@ const VideoPlayerModal = ({
         case ' ':
         case 'k':
         case 'K':
+        case 'Enter':
           e.preventDefault();
           togglePlay();
           break;

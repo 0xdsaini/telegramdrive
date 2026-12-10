@@ -92,6 +92,19 @@ body.tv-mode .parent-folder-drop-area {
   margin-bottom: 16px;
 }
 
+body.tv-mode .tv-logout-tile {
+  cursor: pointer;
+  border: 1px solid #dee2e6;
+  background: #fff;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+
+body.tv-mode .tv-logout-tile .file-name {
+  font-size: 1rem;
+}
+
 body.tv-mode .login-page,
 body.tv-mode .chat-group-selector {
   max-width: 960px;
