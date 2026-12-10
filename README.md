@@ -178,6 +178,15 @@ npm run build     # production output in build/
 npm run deploy    # build + publish to gh-pages branch
 ```
 
+### Android TV (sideload)
+
+Browse folders and stream video/audio on TV with QR login. Targets **API 24+** (older Android TV / STB). See **[android-tv/README.md](android-tv/README.md)**.
+
+```bash
+npm run build:android-tv
+cd android-tv && ./gradlew assembleDebug
+```
+
 **CI:** Push to `main` runs `.github/workflows/deploy-github-pages.yml` (build with `CI=false`, deploy with `peaceiris/actions-gh-pages`).
 
 **GitHub Pages:** Use the configured base URL (e.g. `https://<user>.github.io/telegramdrive/`). Streaming needs that path; a URL without the trailing path segment can break the service worker until you navigate inside the app.

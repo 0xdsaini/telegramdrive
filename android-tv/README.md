@@ -1,0 +1,73 @@
+# Telegram Drive — Android TV (sideload)
+
+Leanback launcher + WebView shell around the same browser app. **API 24+** (Android 7+) for older TVs and boxes from ~2019 onward.
+
+## Features on TV
+
+- **QR login** (scan with Telegram → Settings → Devices → Link Desktop Device)
+- **Browse folders** with D-pad (↑↓←→, OK to open, Back to go up / leave player)
+- **Stream video and audio** (service worker + bundled assets over `appassets.androidplatform.net`)
+
+Upload, rename, delete, and untracked scan are hidden in TV mode.
+
+## One-time setup
+
+1. **Telegram API** — same as the web app: set `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` in `src/components/TelegramMessenger/constants.js` before building.
+2. **JDK 11+** and **Android SDK** (or Android Studio).
+
+## Build APK (GitHub Actions)
+
+Pushes to `androidtv` that touch the TV app, web sources, or this workflow start **Android TV APK**. `main` stays on the existing GitHub Pages workflow. You can also run it from the Actions tab (**Android TV APK** → Run workflow).
+
+The debug APK is uploaded as the `telegramdrive-tv-debug` artifact (kept 14 days). Download it from the workflow run and sideload with `adb install -r`.
+
+## Build APK locally
+
+From the repo root (needs JDK 17 and the Android SDK on that machine):
+
+```bash
+npm ci
+npm run build:android-tv    # uses PUBLIC_URL=/assets for WebView paths
+cd android-tv
+./gradlew assembleDebug   # or: gradle assembleDebug
+```
+
+APK: `android-tv/app/build/outputs/apk/debug/app-debug.apk`
+
+Release (unsigned):
+
+```bash
+./gradlew assembleRelease
+```
+
+## Sideload on TV
+
+1. Enable **Developer options** → **USB debugging** (or “Install unknown apps” for a file manager).
+2. `adb connect <tv-ip>:5555` (if using network ADB).
+3. `adb install -r android-tv/app/build/outputs/apk/debug/app-debug.apk`
+
+Or copy the APK to a USB stick / send via `adb push` and open with a file manager.
+
+## Remote
+
+| Key | Action |
+|-----|--------|
+| D-pad | Move selection in folders / group list |
+| OK / Enter | Open folder or play media |
+| Back | Parent folder, close player, or clear selection |
+| Play/Pause | Toggle playback when video/audio is open |
+
+## Refresh web bundle only
+
+```bash
+npm run build:android-tv
+cd android-tv && ./gradlew assembleDebug
+```
+
+The script copies `build/` into `app/src/main/assets/` (not committed; `.gitignore` excludes generated assets).
+
+## Troubleshooting
+
+- **Blank screen** — Run `npm run build:android-tv` so `assets/index.html` exists.
+- **Video won’t play** — Wait for “Loading folders…” to finish; first play may need a few seconds while the service worker claims. Reboot app once after install.
+- **WASM / SQL** — WebView must serve `.wasm` with correct MIME; the asset loader handles this. Avoid opening the APK on very old WebView versions below Chrome 80.

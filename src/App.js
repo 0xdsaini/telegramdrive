@@ -17,6 +17,8 @@ import { registerStreamBridge, setStreamBridgeClient, refreshStreamBridgeAfterId
 import { installStreamDebugHelpers } from './utils/streamDebug';
 import { recordAppBoot } from './utils/reloadDebug';
 import MobileReloadDebugPanel from './components/Debug/MobileReloadDebugPanel';
+import { isTvMode, persistTvMode } from './utils/tvMode';
+import './tvMode.css';
 
 // Component to handle app-level effects
 const AppContent = () => {
@@ -41,6 +43,10 @@ const AppContent = () => {
   }, [clearDownloadedFiles]);
 
   useEffect(() => {
+    persistTvMode();
+    if (isTvMode()) {
+      document.body.classList.add('tv-mode');
+    }
     restoreGhPagesSpaPath();
     redirectToAppBaseIfNeeded();
     recordAppBoot();
@@ -136,7 +142,7 @@ const AppContent = () => {
 
   return (
     <div className="app-container">
-      <MobileReloadDebugPanel />
+      {!isTvMode() && <MobileReloadDebugPanel />}
       <div style={{ display: 'none' }}>
         <TelegramMessenger />
       </div>

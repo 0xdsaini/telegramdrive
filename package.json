@@ -24,7 +24,8 @@
     "test": "craco test",
     "eject": "react-scripts eject",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d build --nojekyll"
+    "deploy": "gh-pages -d build --nojekyll",
+    "build:android-tv": "PUBLIC_URL=/assets npm run build && bash scripts/pack-android-tv-assets.sh"
   },
   "eslintConfig": {
     "extends": [

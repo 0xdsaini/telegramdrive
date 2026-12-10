@@ -202,11 +202,15 @@ export function shouldClearExplorerGridSelection(target) {
  */
 export function interpretExplorerKey(event) {
   const key = event?.key;
+  const mod = Boolean(event.metaKey || event.ctrlKey);
+
+  if (!mod && (key === 'Back' || key === 'GoBack' || event?.keyCode === 4)) {
+    return 'goParent';
+  }
+
   if (!key) {
     return null;
   }
-
-  const mod = Boolean(event.metaKey || event.ctrlKey);
 
   if (mod && (key === 'ArrowDown' || key === 'Down')) {
     return 'cmdOpenItem';

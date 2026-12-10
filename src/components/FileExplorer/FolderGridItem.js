@@ -13,6 +13,7 @@ const FolderGridItem = ({
   onDragOver,
   onDragLeave,
   onDrop,
+  browseOnly = false,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -53,21 +54,30 @@ const FolderGridItem = ({
       className={classNames}
       aria-selected={keyboardSelected || undefined}
       aria-label={`Folder ${folderName}`}
-      draggable
-      onDragStart={(e) => {
-        draggedRef.current = true;
-        e.dataTransfer.setData('text/plain', dragData);
-      }}
-      onDragEnd={() => {
-        setTimeout(() => {
-          draggedRef.current = false;
-        }, 0);
-      }}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      draggable={!browseOnly}
+      onDragStart={
+        browseOnly
+          ? undefined
+          : (e) => {
+              draggedRef.current = true;
+              e.dataTransfer.setData('text/plain', dragData);
+            }
+      }
+      onDragEnd={
+        browseOnly
+          ? undefined
+          : () => {
+              setTimeout(() => {
+                draggedRef.current = false;
+              }, 0);
+            }
+      }
+      onDragOver={browseOnly ? undefined : onDragOver}
+      onDragLeave={browseOnly ? undefined : onDragLeave}
+      onDrop={browseOnly ? undefined : onDrop}
       onClick={handleCardClick}
     >
+      {!browseOnly && (
       <div className="file-card-menu" ref={menuRef}>
         <button
           type="button"
@@ -112,6 +122,7 @@ const FolderGridItem = ({
           </div>
         )}
       </div>
+      )}
 
       <FaFolder style={{ fontSize: '42px', color: '#0088cc' }} />
       <span className="file-name" title={folderName}>

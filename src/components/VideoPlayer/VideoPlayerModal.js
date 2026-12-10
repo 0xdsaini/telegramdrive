@@ -1000,6 +1000,20 @@ const VideoPlayerModal = ({
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        (e.key === 'Back' || e.key === 'GoBack' || e.keyCode === 4)
+        && !immersiveMode
+        && !document.fullscreenElement
+      ) {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'MediaPlayPause') {
+        e.preventDefault();
+        togglePlay();
+        return;
+      }
       switch (e.key) {
         case ' ':
         case 'k':

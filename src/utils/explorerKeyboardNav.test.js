@@ -56,6 +56,9 @@ describe('interpretExplorerKey', () => {
     expect(interpretExplorerKey(evt({ key: 'Enter' }))).toBe('openItem');
     expect(interpretExplorerKey(evt({ key: 'Escape' }))).toBe('clearSelection');
     expect(interpretExplorerKey(evt({ key: 'Backspace' }))).toBe('goParent');
+    expect(interpretExplorerKey(evt({ key: 'Back' }))).toBe('goParent');
+    expect(interpretExplorerKey(evt({ key: 'GoBack' }))).toBe('goParent');
+    expect(interpretExplorerKey(evt({ key: '', keyCode: 4 }))).toBe('goParent');
     expect(interpretExplorerKey(evt({ key: 'ArrowDown', metaKey: true }))).toBe('cmdOpenItem');
     expect(interpretExplorerKey(evt({ key: 'ArrowUp', ctrlKey: true }))).toBe('goParent');
   });

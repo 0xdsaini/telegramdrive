@@ -3,7 +3,15 @@ import App from './App';
 
 jest.mock('./components/TelegramMessenger/TelegramMessenger', () => () => null);
 
-test('renders drive shell and auth gate when not connected', () => {
+beforeEach(() => {
+  localStorage.removeItem('tg-drive-tv');
+  delete window.TelegramDriveTV;
+  document.body.classList.remove('tv-mode');
+  window.history.replaceState({}, '', '/');
+});
+
+test('renders drive shell while Telegram client is connecting', () => {
   render(<App />);
-  expect(screen.getByText(/phone/i)).toBeInTheDocument();
+  expect(screen.getByText(/Telegram Drive/i)).toBeInTheDocument();
+  expect(screen.getByText(/Connecting to Telegram/i)).toBeInTheDocument();
 });

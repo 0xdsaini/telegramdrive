@@ -20,6 +20,7 @@ const FileGridItem = ({
   onDelete,
   poster,
   icon,
+  browseOnly = false,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -78,16 +79,20 @@ const FileGridItem = ({
     className: classNames,
     'aria-selected': keyboardSelected || undefined,
     'aria-label': isStreamable ? `Play ${filename}` : filename,
-    draggable: true,
-    onDragStart: (e) => {
-      draggedRef.current = true;
-      e.dataTransfer.setData('text/plain', dragData);
-    },
-    onDragEnd: () => {
-      setTimeout(() => {
-        draggedRef.current = false;
-      }, 0);
-    },
+    draggable: !browseOnly,
+    onDragStart: browseOnly
+      ? undefined
+      : (e) => {
+          draggedRef.current = true;
+          e.dataTransfer.setData('text/plain', dragData);
+        },
+    onDragEnd: browseOnly
+      ? undefined
+      : () => {
+          setTimeout(() => {
+            draggedRef.current = false;
+          }, 0);
+        },
     onClick: handleRootClick,
   };
 
@@ -96,6 +101,7 @@ const FileGridItem = ({
 
   return (
     <Root {...rootProps}>
+      {!browseOnly && (
       <div className="file-card-menu" ref={menuRef}>
         <button
           type="button"
@@ -157,6 +163,7 @@ const FileGridItem = ({
           </div>
         )}
       </div>
+      )}
 
       {isVideo ? (
         <div className="video-card-shell">

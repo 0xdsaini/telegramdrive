@@ -2,6 +2,8 @@ import React, { useState, useEffect, useContext } from 'react';
 import { TelegramContext } from '../../context/TelegramContext';
 import { FaTelegram, FaSearch, FaArrowLeft, FaCheck, FaToggleOn, FaToggleOff } from 'react-icons/fa';
 import './Auth.css';
+import { isTvMode } from '../../utils/tvMode';
+import { useTvListKeyboard } from '../../hooks/useTvListKeyboard';
 
 const GroupSelector = ({ onBack }) => {
   // States for group selection
@@ -113,6 +115,18 @@ const GroupSelector = ({ onBack }) => {
     setSelectedChatId(group.id, group.title);
   };
 
+  const tvPicker = isTvMode();
+  const { selectedIndex: tvListIndex } = useTvListKeyboard(
+    filteredGroups.length,
+  (index) => {
+      const group = filteredGroups[index];
+      if (group) {
+        handleGroupSelect(group);
+      }
+    },
+    tvPicker && !isLoading && !error && filteredGroups.length > 0,
+  );
+
   // Handle Dry Mode toggle
   const handleDryModeToggle = () => {
     setIsDryModeEnabled(!isDryModeEnabled);
@@ -149,10 +163,14 @@ const GroupSelector = ({ onBack }) => {
       {filteredGroups.length === 0 ? (
         <div className="no-results">No groups match your search</div>
       ) : (
-        filteredGroups.map(group => (
+        filteredGroups.map((group, index) => (
           <div 
             key={group.id} 
-            className={`group-item ${selectedGroup && selectedGroup.id === group.id ? 'selected' : ''}`}
+            className={[
+              'group-item',
+              selectedGroup && selectedGroup.id === group.id ? 'selected' : '',
+              tvPicker && tvListIndex === index ? 'tv-list-selected' : '',
+            ].filter(Boolean).join(' ')}
             onClick={() => handleGroupSelect(group)}
           >
             <div className="group-avatar">
@@ -194,6 +212,7 @@ const GroupSelector = ({ onBack }) => {
           Select a Telegram group where your files will be stored.
         </p>
         
+        {!tvPicker && (
         <div className="search-container">
           <FaSearch className="search-icon" />
           <input
@@ -204,9 +223,10 @@ const GroupSelector = ({ onBack }) => {
             className="search-input"
           />
         </div>
+        )}
         
         {/* Dry Mode Toggle */}
-        <div className="dry-mode-toggle">
+        <div className={`dry-mode-toggle${tvPicker ? ' tv-mode-hide' : ''}`}>
           <button 
             className={`toggle-button ${isDryModeEnabled ? 'active' : ''}`}
             onClick={handleDryModeToggle}

@@ -1,0 +1,73 @@
+name: Android TV APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [androidtv]
+    paths:
+      - 'android-tv/**'
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/pack-android-tv-assets.sh'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'craco.config.js'
+      - '.github/workflows/android-tv.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-tv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # CRA treats ESLint warnings as errors when CI=true; production build has legacy warnings.
+      - name: Build web bundle into Android assets
+        run: npm run build:android-tv
+        env:
+          CI: false
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # Default package list still includes removed "tools", which sdkmanager now rejects.
+          packages: platform-tools platforms;android-34 build-tools;34.0.0
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2'
+
+      - name: Assemble debug APK
+        working-directory: android-tv
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegramdrive-tv-debug
+          path: android-tv/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

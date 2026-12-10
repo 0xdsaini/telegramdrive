@@ -5,8 +5,10 @@ import AuthCard, { AuthCardHeader } from '../AuthCard';
 import { authCopy } from '../authCopy';
 import { persistAuthCard } from '../authFlow';
 import { beginQrLogin, cancelQrLogin } from '../../../mtproto/gramAuth';
+import { isTvMode } from '../../../utils/tvMode';
 
 const QR_SIZE = 240;
+const QR_SIZE_TV = 320;
 
 export default function SignQRCard({ onNavigate }) {
   const { telegramClient, clientStatus, qrLoginLink } = useContext(TelegramContext);
@@ -59,7 +61,12 @@ export default function SignQRCard({ onNavigate }) {
       <div className="auth-qr-container">
         <div className={`auth-qr-block${qrLoginLink ? ' auth-qr-block--ready' : ''}`}>
           {qrLoginLink ? (
-            <QRCodeSVG value={qrLoginLink} size={QR_SIZE} level="M" className="auth-qr-image" />
+            <QRCodeSVG
+              value={qrLoginLink}
+              size={isTvMode() ? QR_SIZE_TV : QR_SIZE}
+              level="M"
+              className="auth-qr-image"
+            />
           ) : (
             <div className="auth-qr-placeholder" aria-hidden>
               <div className="loading-spinner" />
@@ -77,11 +84,13 @@ export default function SignQRCard({ onNavigate }) {
           </li>
         ))}
       </ol>
-      <div className="auth-input-wrapper auth-input-wrapper--qr-actions">
-        <button type="button" className="auth-button auth-button-secondary" onClick={goToPhone}>
-          {copy.cancel}
-        </button>
-      </div>
+      {!isTvMode() && (
+        <div className="auth-input-wrapper auth-input-wrapper--qr-actions">
+          <button type="button" className="auth-button auth-button-secondary" onClick={goToPhone}>
+            {copy.cancel}
+          </button>
+        </div>
+      )}
       {error ? <div className="auth-error">{error}</div> : null}
     </AuthCard>
   );

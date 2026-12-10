@@ -1,0 +1,1 @@
+# Telegram Drive TV — WebView hosts bundled assets; keep defaults.

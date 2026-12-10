@@ -73,6 +73,7 @@ import {
   shouldClearExplorerGridSelection,
 } from '../../utils/explorerKeyboardNav';
 import { isDesktopFinePointer } from '../../utils/deviceInput';
+import { isTvMode } from '../../utils/tvMode';
 import { buildPlayMediaPageUrl } from '../../utils/playMediaUrl';
 import {
   parseExplorerUrlFromLocation,
@@ -201,7 +202,10 @@ const FileExplorer = () => {
   const highlightExitedFolderOnUpRef = useRef(false);
   const explorerContentRef = useRef(null);
   const explorerScrollSnapshotRef = useRef(null);
-  const [showDesktopNavChrome, setShowDesktopNavChrome] = useState(() => isDesktopFinePointer());
+  const [showDesktopNavChrome, setShowDesktopNavChrome] = useState(
+    () => isDesktopFinePointer() || isTvMode(),
+  );
+  const tvBrowseOnly = isTvMode();
 
   const beginUploadAbort = useCallback(() => {
     uploadAbortRef.current?.abort();
@@ -291,7 +295,7 @@ const FileExplorer = () => {
 
   useEffect(() => {
     const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
-    const update = () => setShowDesktopNavChrome(mq.matches);
+    const update = () => setShowDesktopNavChrome(mq.matches || isTvMode());
     update();
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
@@ -900,6 +904,13 @@ const FileExplorer = () => {
     streamOpen: streamPlayer.open,
     untrackedPanelOpen: untrackedFilesState.isPanelVisible,
   });
+
+  useEffect(() => {
+    if (!tvBrowseOnly || gridItems.length === 0) {
+      return;
+    }
+    setSelectedIndex((prev) => (prev == null ? 0 : prev));
+  }, [tvBrowseOnly, currentPath, gridItems.length, setSelectedIndex]);
 
   const handleExplorerContentClick = useCallback(
     (event) => {
@@ -1887,10 +1898,10 @@ const FileExplorer = () => {
         ref={explorerContentRef}
         className={`file-explorer-content ${isDragging ? 'drag-over' : ''}`}
         onClick={handleExplorerContentClick}
-        onDrop={handleDrop}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDragEnd={handleDragEnd}
+        onDrop={tvBrowseOnly ? undefined : handleDrop}
+        onDragOver={tvBrowseOnly ? undefined : handleDragOver}
+        onDragLeave={tvBrowseOnly ? undefined : handleDragLeave}
+        onDragEnd={tvBrowseOnly ? undefined : handleDragEnd}
       >
         {error && (
           <div className="error-message">
@@ -1906,6 +1917,7 @@ const FileExplorer = () => {
           </div>
         )}
         
+        {!tvBrowseOnly && (
         <div className="action-buttons">
           <button 
             className="upload-button" 
@@ -2051,7 +2063,9 @@ const FileExplorer = () => {
             multiple
           />
         </div>
+        )}
 
+        {!tvBrowseOnly && (
         <UntrackedFilesPanel
           slot="sheet"
           state={untrackedFilesState}
@@ -2059,6 +2073,7 @@ const FileExplorer = () => {
           onSuccess={setSuccess}
           onError={setError}
         />
+        )}
         
         {currentPath !== '/' && (
           <div 
@@ -2079,13 +2094,15 @@ const FileExplorer = () => {
             <div className={`empty-state ${isDragging ? 'drag-over' : ''}`}>
               <FaFolder style={{ fontSize: '48px', color: '#adb5bd', marginBottom: '16px' }} />
               <h3>This folder is empty</h3>
-              <p>Drag and drop files here or use the upload button</p>
+              <p>{tvBrowseOnly ? 'No files in this folder.' : 'Drag and drop files here or use the upload button'}</p>
+              {!tvBrowseOnly && (
               <button 
                 className="upload-button" 
                 onClick={() => fileInputRef.current.click()}
               >
                 <FaUpload /> Upload Files
               </button>
+              )}
             </div>
           ) : (
             <>
@@ -2101,6 +2118,7 @@ const FileExplorer = () => {
                       folderName={folderName}
                       currentPath={currentPath}
                       keyboardSelected={keyboardSelected}
+                      browseOnly={tvBrowseOnly}
                       onSelect={() => setSelectedIndex(index)}
                       onOpen={handleFolderClick}
                       onRename={handleRenameFolder}
@@ -2127,6 +2145,7 @@ const FileExplorer = () => {
                     isVideo={isVideo}
                     isStreamable={isStreamable}
                     keyboardSelected={keyboardSelected}
+                    browseOnly={tvBrowseOnly}
                     onSelect={() => setSelectedIndex(index)}
                     onPlay={handleStreamPlay}
                     fileHref={

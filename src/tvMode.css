@@ -1,0 +1,92 @@
+/* 10-foot UI + D-pad focus (Android TV WebView) */
+
+body.tv-mode,
+body.tv-mode .app-container {
+  overflow: hidden;
+}
+
+body.tv-mode .file-explorer-container {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+body.tv-mode .file-explorer-header {
+  padding: 20px 28px;
+  flex-shrink: 0;
+}
+
+body.tv-mode .group-name,
+body.tv-mode .logout-text {
+  font-size: 1.15rem;
+}
+
+body.tv-mode .file-explorer-content {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 28px 32px;
+}
+
+body.tv-mode .breadcrumb-bar {
+  font-size: 1.1rem;
+  margin-bottom: 16px;
+}
+
+body.tv-mode .file-grid {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px;
+}
+
+body.tv-mode .file-item,
+body.tv-mode .folder-item.file-item {
+  min-height: 120px;
+  padding: 16px;
+}
+
+body.tv-mode .file-item--keyboard-selected {
+  outline: 4px solid #00b4ff;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 4px rgba(0, 180, 255, 0.35);
+  transform: scale(1.02);
+}
+
+body.tv-mode .parent-folder-drop-area {
+  font-size: 1.1rem;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+body.tv-mode .login-page,
+body.tv-mode .chat-group-selector {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+body.tv-mode .auth-qr-block {
+  padding: 12px;
+}
+
+body.tv-mode .auth-qr-block canvas,
+body.tv-mode .auth-qr-block svg {
+  width: min(42vw, 360px) !important;
+  height: min(42vw, 360px) !important;
+}
+
+body.tv-mode .auth-card-subtitle,
+body.tv-mode .auth-qr-help li {
+  font-size: 1.05rem;
+}
+
+body.tv-mode .group-item.tv-list-selected {
+  outline: 4px solid #00b4ff;
+  outline-offset: 2px;
+  background: rgba(0, 136, 204, 0.12);
+}
+
+body.tv-mode .tv-mode-hide {
+  display: none !important;
+}
+
+body.tv-mode .empty-state p {
+  font-size: 1.1rem;
+}
