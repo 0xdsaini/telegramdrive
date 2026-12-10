@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import './App.css';
 import FileExplorer from './components/FileExplorer/FileExplorer';
-import FileExplorerHeader from './components/FileExplorer/FileExplorerHeader';
 import Auth from './components/Auth/Auth';
 import TelegramMessenger from './components/TelegramMessenger/TelegramMessenger';
 import AppBootScreen from './components/AppBootScreen/AppBootScreen';
@@ -159,7 +158,6 @@ const AppContent = () => {
       default:
         return (
           <div className="file-explorer-container">
-            <FileExplorerHeader />
             <FileExplorer />
           </div>
         );

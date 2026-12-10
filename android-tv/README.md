@@ -58,7 +58,7 @@ Or copy the APK to a USB stick / send via `adb push` and open with a file manage
 | Play/Pause | Toggle playback when video/audio is open |
 | Menu | Log out (no confirmation dialog on TV) |
 
-In the file grid, focus the **Log out** row (last item) and press OK, or use **Menu** on the remote.
+From the first row in the grid, press **↑** to focus **Logout** (top right), then **OK**. **Menu** also logs out.
 
 ## Refresh web bundle only
 

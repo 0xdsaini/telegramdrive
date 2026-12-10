@@ -43,9 +43,10 @@
 }
 
 /* Make file explorer take full available height */
-.file-explorer-container > div:nth-child(2) {
+.file-explorer-container .file-explorer {
   flex: 1;
   overflow: auto;
+  min-height: 0;
 }
 
 .App-logo {

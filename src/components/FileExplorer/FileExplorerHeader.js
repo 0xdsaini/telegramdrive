@@ -4,7 +4,10 @@ import { FaSignOutAlt, FaFolder } from 'react-icons/fa';
 import { isTvMode } from '../../utils/tvMode';
 import './FileExplorerHeader.css';
 
-const FileExplorerHeader = () => {
+const FileExplorerHeader = ({
+  tvLogoutFocused = false,
+  logoutButtonRef,
+}) => {
   const { 
     selectedChatName,
     logout
@@ -43,10 +46,18 @@ const FileExplorerHeader = () => {
         </div>
       </div>
       <div className="header-right">
-        <button 
-          className="logout-button" 
+        <button
+          ref={logoutButtonRef}
+          type="button"
+          className={[
+            'logout-button',
+            tvLogoutFocused ? 'logout-button--keyboard-selected' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           onClick={handleLogout}
           title="Logout"
+          tabIndex={isTvMode() ? 0 : -1}
         >
           <FaSignOutAlt className="logout-icon" />
           <span className="logout-text">Logout</span>

@@ -14,17 +14,14 @@ export function useExplorerKeyboardNav({
   currentPath,
   onOpenFolder,
   onOpenFile,
-  onTvAction,
   onGoParent,
+  onGridMoveUpFromFirst,
   highlightExitedFolderOnUpRef,
   streamOpen,
   untrackedPanelOpen,
-  extraItems = [],
+  gridNavSuspended = false,
 }) {
-  const items = useMemo(
-    () => [...buildExplorerGridItems(currentFolder), ...extraItems],
-    [currentFolder, extraItems],
-  );
+  const items = useMemo(() => buildExplorerGridItems(currentFolder), [currentFolder]);
   const itemsSig = useMemo(() => gridItemsSignature(items), [items]);
 
   const [selectedIndex, setSelectedIndex] = useState(null);
@@ -104,7 +101,8 @@ export function useExplorerKeyboardNav({
   useEffect(() => {
     const onKey = (event) => {
       if (
-        shouldIgnoreExplorerShortcuts(event, {
+        gridNavSuspended
+        || shouldIgnoreExplorerShortcuts(event, {
           streamOpen,
           untrackedPanelOpen,
         })
@@ -126,7 +124,16 @@ export function useExplorerKeyboardNav({
         }
         event.preventDefault();
         const delta = action === 'next' ? 1 : -1;
-        setSelectedIndex((prev) => moveSelection(delta, prev, length));
+        setSelectedIndex((prev) => {
+          if (
+            delta === -1
+            && prev === 0
+            && onGridMoveUpFromFirst?.()
+          ) {
+            return prev;
+          }
+          return moveSelection(delta, prev, length);
+        });
         return;
       }
 
@@ -141,8 +148,6 @@ export function useExplorerKeyboardNav({
         }
         if (item.type === 'folder') {
           onOpenFolder?.(item.name);
-        } else if (item.type === 'tvAction') {
-          onTvAction?.(item.action);
         } else {
           onOpenFile?.(item.name);
         }
@@ -196,13 +201,14 @@ export function useExplorerKeyboardNav({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
+    gridNavSuspended,
     streamOpen,
     untrackedPanelOpen,
     currentPath,
     onOpenFolder,
     onOpenFile,
-    onTvAction,
     onGoParent,
+    onGridMoveUpFromFirst,
   ]);
 
   return {
