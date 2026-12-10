@@ -904,13 +904,13 @@ const FileExplorer = () => {
     setTvBackHandler(() => {
       if (streamPlayerOpenRef.current) {
         closeStreamPlayer();
-        return true;
+        return 'handled';
       }
       if (currentPath !== '/') {
         goToParent();
-        return true;
+        return 'handled';
       }
-      return false;
+      return 'exit';
     });
     return () => setTvBackHandler(null);
   }, [tvBrowseOnly, currentPath, closeStreamPlayer, goToParent]);

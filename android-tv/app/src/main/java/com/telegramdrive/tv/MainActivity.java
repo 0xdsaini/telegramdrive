@@ -102,14 +102,19 @@ public class MainActivity extends AppCompatActivity {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             webView.evaluateJavascript(
                     "(function(){try{"
-                            + "if(window.__tgTvRequestBack&&window.__tgTvRequestBack())"
-                            + "return 'handled';"
+                            + "var r=window.__tgTvRequestBack&&window.__tgTvRequestBack();"
+                            + "if(r==='handled'||r===true)return 'handled';"
+                            + "if(r==='exit')return 'exit';"
                             + "}catch(e){}"
                             + "window.dispatchEvent(new KeyboardEvent('keydown',{"
                             + "key:'Back',bubbles:true,cancelable:true,keyCode:4"
                             + "}));"
                             + "return 'keydown';})();",
-                    null
+                    value -> {
+                        if (value != null && value.contains("exit")) {
+                            runOnUiThread(MainActivity.this::finish);
+                        }
+                    }
             );
             return true;
         }

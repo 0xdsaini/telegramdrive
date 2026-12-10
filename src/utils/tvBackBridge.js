@@ -1,9 +1,11 @@
 /**
  * Android TV remote Back does not always deliver a trusted keydown to the page.
  * MainActivity calls window.__tgTvRequestBack() instead.
+ *
+ * @typedef {'handled' | 'exit' | false} TvBackResult
  */
 
-/** @type {(() => boolean) | null} */
+/** @type {(() => TvBackResult) | null} */
 let handler = null;
 
 export function setTvBackHandler(fn) {
@@ -12,7 +14,11 @@ export function setTvBackHandler(fn) {
     if (handler) {
       window.__tgTvRequestBack = () => {
         try {
-          return handler() === true;
+          const result = handler();
+          if (result === true) {
+            return 'handled';
+          }
+          return result;
         } catch {
           return false;
         }

@@ -1,74 +1,8 @@
-/* 10-foot UI + D-pad focus (Android TV WebView) */
+/* 10-foot UI + D-pad focus (Android TV WebView) — keeps default light explorer theme */
 
 body.tv-mode,
 body.tv-mode .app-container {
   overflow: hidden;
-  background: #0f1419;
-  color: #e8eaed;
-}
-
-body.tv-mode .file-explorer {
-  background-color: #0f1419;
-  color: #e8eaed;
-}
-
-body.tv-mode .file-explorer-nav {
-  background-color: #1a2332;
-  border-bottom-color: #2a3a4f;
-}
-
-body.tv-mode .file-explorer-header {
-  background-color: #1a2332;
-  border-bottom: 1px solid #2a3a4f;
-  box-shadow: none;
-}
-
-body.tv-mode .group-indicator {
-  background-color: #243044;
-  border-color: #3a4d66;
-  color: #e8eaed;
-}
-
-body.tv-mode .breadcrumb-item {
-  color: #aeb9c8;
-}
-
-body.tv-mode .breadcrumb-item:hover {
-  color: #5eb8f0;
-}
-
-body.tv-mode .file-explorer-content {
-  background-color: #0f1419;
-}
-
-body.tv-mode .file-item {
-  background: #1e2a3a;
-  border: 1px solid #2d3d52;
-  color: #e8eaed;
-}
-
-body.tv-mode .file-name {
-  color: #e8eaed;
-}
-
-body.tv-mode .parent-folder-drop-area {
-  background: #1e2a3a;
-  border: 1px solid #2d3d52;
-  color: #e8eaed;
-}
-
-body.tv-mode .video-card-shell {
-  min-height: 108px;
-  background: linear-gradient(145deg, #1a3a52 0%, #0f1419 100%);
-}
-
-body.tv-mode .file-item--video .video-card-hover-play,
-body.tv-mode .file-item--audio .video-card-hover-play {
-  opacity: 1;
-}
-
-body.tv-mode .file-item-icon-wrap--fallback {
-  color: #0088cc;
 }
 
 body.tv-mode .file-explorer-container {
@@ -98,22 +32,58 @@ body.tv-mode .breadcrumb-bar {
   margin-bottom: 16px;
 }
 
+/* Room for focus ring — avoid clipping at grid edges (TV overscan) */
 body.tv-mode .file-grid {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 20px;
+  padding: 6px;
+  overflow: visible;
 }
 
-body.tv-mode .file-item,
+body.tv-mode .file-explorer-content {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* Folders: compact row, not the same tall tile as videos */
 body.tv-mode .folder-item.file-item {
-  min-height: 120px;
-  padding: 16px;
+  min-height: 0;
+  padding: 14px 16px;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
 }
 
+body.tv-mode .folder-item .file-name {
+  margin: 0;
+  text-align: left;
+  flex: 1;
+  font-size: 1rem;
+}
+
+body.tv-mode .folder-item svg,
+body.tv-mode .folder-item .fa-folder {
+  font-size: 2rem !important;
+  flex-shrink: 0;
+}
+
+/* Video / audio tiles stay poster-sized */
+body.tv-mode .file-item--video,
+body.tv-mode .file-item--audio {
+  min-height: 132px;
+  padding: 0.5rem;
+}
+
+/* Inset ring — outline+offset gets clipped on many TVs */
 body.tv-mode .file-item--keyboard-selected {
-  outline: 4px solid #00b4ff;
-  outline-offset: 4px;
-  box-shadow: 0 0 0 4px rgba(0, 180, 255, 0.35);
-  transform: scale(1.02);
+  outline: none;
+  border-color: #0d6efd;
+  box-shadow: inset 0 0 0 3px #0d6efd, 0 0 0 2px #0d6efd;
+  transform: none;
+  position: relative;
+  z-index: 1;
 }
 
 body.tv-mode .parent-folder-drop-area {
@@ -144,9 +114,10 @@ body.tv-mode .auth-qr-help li {
 }
 
 body.tv-mode .group-item.tv-list-selected {
-  outline: 4px solid #00b4ff;
-  outline-offset: 2px;
-  background: rgba(0, 136, 204, 0.12);
+  outline: none;
+  border: 3px solid #0d6efd;
+  box-shadow: inset 0 0 0 1px #0d6efd;
+  background: rgba(13, 110, 253, 0.08);
 }
 
 body.tv-mode .tv-mode-hide {
