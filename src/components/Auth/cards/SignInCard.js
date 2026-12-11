@@ -5,6 +5,8 @@ import AuthCard, { AuthCardHeader } from '../AuthCard';
 import { authCopy } from '../authCopy';
 import { persistAuthCard } from '../authFlow';
 import { cancelQrLogin } from '../../../mtproto/gramAuth';
+import AppLogo from '../../AppLogo';
+import { APP_NAME } from '../../../constants/appBrand';
 
 export default function SignInCard({ onNavigate }) {
   const { telegramClient } = useContext(TelegramContext);
@@ -50,13 +52,12 @@ export default function SignInCard({ onNavigate }) {
   };
 
   const copy = authCopy.signIn;
-  const logoUrl = `${process.env.PUBLIC_URL}/app-logo.svg`;
 
   return (
     <AuthCard className="page-sign-in">
       <AuthCardHeader
         sticker={
-          <img src={logoUrl} alt="" width={120} height={120} className="auth-logo-svg" draggable={false} />
+          <AppLogo width={120} height={120} className="auth-logo-svg" title={APP_NAME} />
         }
         title={copy.title}
         subtitle={copy.subtitle}

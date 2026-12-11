@@ -2,6 +2,8 @@ import React, { useContext } from 'react';
 import { TelegramContext } from '../../context/TelegramContext';
 import { FaSignOutAlt, FaFolder } from 'react-icons/fa';
 import { isTvMode } from '../../utils/tvMode';
+import AppLogo from '../AppLogo';
+import { APP_NAME } from '../../constants/appBrand';
 import './FileExplorerHeader.css';
 
 const FileExplorerHeader = ({
@@ -31,14 +33,8 @@ const FileExplorerHeader = ({
     <div className="file-explorer-header">
       <div className="header-left">
         <div className="app-logo">
-          <img
-            src={`${process.env.PUBLIC_URL}/app-logo.svg`}
-            alt=""
-            className="app-logo-icon"
-            width={22}
-            height={22}
-            draggable={false}
-          />
+          <AppLogo className="app-logo-icon" width={22} height={22} title={APP_NAME} />
+          <span className="app-logo-name">{APP_NAME}</span>
         </div>
         <div className="group-indicator">
           <FaFolder className="folder-icon" />

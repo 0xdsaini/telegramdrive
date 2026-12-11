@@ -58,7 +58,7 @@ export default function PlayerApp() {
   useEffect(() => {
     if (!playSpec) {
       setPhase('error');
-      setError('Invalid video link. Open a video from your Telegram Drive tab.');
+      setError('Invalid video link. Open a video from your Gram Safe tab.');
       return undefined;
     }
 
@@ -76,7 +76,7 @@ export default function PlayerApp() {
       if (!leaderOk) {
         setPhase('error');
         setError(
-          'Open one Telegram Drive tab (folder view) on this site, then open the video again.',
+          'Open one Gram Safe tab (folder view) on this site, then open the video again.',
         );
         return;
       }
@@ -135,7 +135,7 @@ export default function PlayerApp() {
   if (phase === 'waiting' || !player.open) {
     return (
       <div className="player-tab-shell" role="status" aria-live="polite">
-        <p className="player-tab-loading">Connecting to Telegram Drive…</p>
+        <p className="player-tab-loading">Connecting to Gram Safe…</p>
       </div>
     );
   }

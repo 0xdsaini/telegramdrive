@@ -1,4 +1,6 @@
 import React from 'react';
+import AppLogo from '../AppLogo';
+import { APP_NAME } from '../../constants/appBrand';
 import './AppBootScreen.css';
 
 function SkeletonTiles() {
@@ -29,15 +31,8 @@ export default function AppBootScreen({ mode = 'connecting', driveName, detail }
   return (
     <div className="app-boot-screen">
       <header className="app-boot-header">
-        <img
-          src={`${process.env.PUBLIC_URL}/app-logo.svg`}
-          alt=""
-          className="app-boot-logo"
-          width={32}
-          height={32}
-          draggable={false}
-        />
-        <span className="app-boot-brand">Telegram Drive</span>
+        <AppLogo className="app-boot-logo" width={32} height={32} title={APP_NAME} />
+        <span className="app-boot-brand">{APP_NAME}</span>
         {driveName ? <span className="app-boot-drive">{driveName}</span> : null}
       </header>
       <div className="app-boot-body" role="status" aria-live="polite">

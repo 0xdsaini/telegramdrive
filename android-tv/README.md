@@ -1,4 +1,4 @@
-# Telegram Drive — Android TV (sideload)
+# Gram Safe — Android TV (sideload)
 
 Leanback launcher + WebView shell around the same browser app. **API 24+** (Android 7+) for older TVs and boxes from ~2019 onward.
 

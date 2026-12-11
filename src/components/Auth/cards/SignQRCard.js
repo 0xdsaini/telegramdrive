@@ -6,6 +6,8 @@ import { authCopy } from '../authCopy';
 import { persistAuthCard } from '../authFlow';
 import { beginQrLogin, cancelQrLogin } from '../../../mtproto/gramAuth';
 import { isTvMode } from '../../../utils/tvMode';
+import AppLogo from '../../AppLogo';
+import { APP_NAME } from '../../../constants/appBrand';
 
 const QR_SIZE = 240;
 const QR_SIZE_TV = 320;
@@ -57,7 +59,13 @@ export default function SignQRCard({ onNavigate }) {
 
   return (
     <AuthCard className="page-sign-qr" inputWrapper={false}>
-      <AuthCardHeader title={copy.title} subtitle={copy.subtitle} />
+      <AuthCardHeader
+        sticker={
+          <AppLogo width={isTvMode() ? 96 : 72} height={isTvMode() ? 96 : 72} title={APP_NAME} />
+        }
+        title={copy.title}
+        subtitle={copy.subtitle}
+      />
       <div className="auth-qr-container">
         <div className={`auth-qr-block${qrLoginLink ? ' auth-qr-block--ready' : ''}`}>
           {qrLoginLink ? (

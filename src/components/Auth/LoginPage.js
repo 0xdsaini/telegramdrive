@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { FaTelegram } from 'react-icons/fa';
 import { TelegramContext } from '../../context/TelegramContext';
+import AppLogo from '../AppLogo';
+import { APP_NAME } from '../../constants/appBrand';
 import './Auth.css';
 import { authCopy } from './authCopy';
 import { readPersistedAuthCard } from './authFlow';
@@ -25,7 +26,7 @@ const LoginPage = () => {
       <div className="auth-card auth-card-surface">
         <div className="auth-card-header">
           <div className="auth-logo loading">
-            <FaTelegram />
+            <AppLogo width={64} height={64} title={APP_NAME} />
           </div>
           <h1 className="auth-card-title">{copy.title}</h1>
           <p className="auth-card-subtitle">{copy.subtitle}</p>

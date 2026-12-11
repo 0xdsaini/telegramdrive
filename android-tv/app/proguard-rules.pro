@@ -1,1 +1,1 @@
-# Telegram Drive TV — WebView hosts bundled assets; keep defaults.
+# Gram Safe TV — WebView hosts bundled assets; keep defaults.

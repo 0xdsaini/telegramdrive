@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/app-logo.svg" alt="Telegram Drive" width="96" height="96" />
+  <img src="public/app-logo.svg" alt="Gram Safe" width="96" height="96" />
 </p>
 
-<h1 align="center">Telegram Drive</h1>
+<h1 align="center">Gram Safe</h1>
 
 <p align="center">
   Turn a Telegram group into your personal cloud drive—folders, uploads, downloads, and video playback, right in your browser.<br />
@@ -24,7 +24,7 @@
 
 ## Privacy
 
-**We don’t store any of your data.** Telegram Drive is not a cloud account with us—it is a page you open in your browser. Once it loads, the app runs on your device and talks to **Telegram**, the same service you already use on your phone.
+**We don’t store any of your data.** Gram Safe is not a cloud account with us—it is a page you open in your browser. Once it loads, the app runs on your device and talks to **Telegram**, the same service you already use on your phone.
 
 **How your information is handled**
 
@@ -35,7 +35,7 @@
 | Sign-in (phone + code) | Only with Telegram—not with us. |
 | Extras on your device | Your chosen group and small helpers (like preview images), stored locally in the browser on that device only. |
 
-There is no Telegram Drive server or any server collecting any information. Opening the website only downloads the app; everything you do after that is between **your browser**, **your device**, and **Telegram**.
+There is no Gram Safe server or any server collecting any information. Opening the website only downloads the app; everything you do after that is between **your browser**, **your device**, and **Telegram**.
 
 <p align="center"><strong>Your data is yours—that's our commitment.</strong></p>
 
@@ -53,7 +53,7 @@ You do **not** need to install anything or write code to use the hosted demo lin
 
 ### Step 1 — Prepare your Telegram group (upgrade to supergroup)
 
-Telegram Drive works best with a **supergroup**. A normal small group hits limits quickly; a supergroup is what Telegram recommends for larger chats and lots of messages.
+Gram Safe works best with a **supergroup**. A normal small group hits limits quickly; a supergroup is what Telegram recommends for larger chats and lots of messages.
 
 1. Open **Telegram** on your phone or computer.
 2. Create a new **private group** for your files—or open the group you want to use.
@@ -91,7 +91,7 @@ Telegram Drive works best with a **supergroup**. A normal small group hits limit
 
 ---
 
-## What Telegram Drive can do (features)
+## What Gram Safe can do (features)
 
 | Feature | In plain words | Technical note (optional) |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ Persistence: Telegram + browser session, thumbnail DB, metadata caches—no cust
 | **Selected group** | Remembered in this browser for next time you visit. |
 | **Log out** | Ends your session in this app on this device and refreshes local storage for a clean start. |
 
-Telegram Drive is a community project built on Telegram’s platform—not an official Telegram app. It follows the same [Telegram terms of use](https://telegram.org/tos) you already accept when you use Telegram.
+Gram Safe is a community project built on Telegram’s platform—not an official Telegram app. It follows the same [Telegram terms of use](https://telegram.org/tos) you already accept when you use Telegram.
 
 ---
 

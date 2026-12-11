@@ -46,7 +46,7 @@ export function leaderRpcRequest(type, payload, timeoutMs = 12_000) {
     const bc = new BroadcastChannel(CHANNEL_NAME);
     const timer = setTimeout(() => {
       bc.close();
-      reject(new Error('Telegram Drive tab did not respond. Open your Drive tab and try again.'));
+      reject(new Error('Gram Safe tab did not respond. Open your Drive tab and try again.'));
     }, timeoutMs);
 
     bc.onmessage = (event) => {

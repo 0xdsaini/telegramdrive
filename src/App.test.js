@@ -12,6 +12,6 @@ beforeEach(() => {
 
 test('renders drive shell while Telegram client is connecting', () => {
   render(<App />);
-  expect(screen.getByText(/Telegram Drive/i)).toBeInTheDocument();
+  expect(screen.getAllByText(/Gram Safe/i).length).toBeGreaterThan(0);
   expect(screen.getByText(/Connecting to Telegram/i)).toBeInTheDocument();
 });

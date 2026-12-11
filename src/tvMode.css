@@ -17,8 +17,13 @@ body.tv-mode .file-explorer-header {
 }
 
 body.tv-mode .group-name,
-body.tv-mode .logout-text {
+body.tv-mode .logout-text,
+body.tv-mode .app-logo-name {
   font-size: 1.15rem;
+}
+
+body.tv-mode .app-logo-name {
+  margin-right: 16px;
 }
 
 body.tv-mode .file-explorer-content {
