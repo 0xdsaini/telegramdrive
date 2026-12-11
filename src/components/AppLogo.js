@@ -1,8 +1,11 @@
 import React from 'react';
 
-/** Same glyph as `public/app-logo.svg` — inlined so Android TV WebView shows the logo. */
-const CLOUD_PATH =
-  'M537.6 226.6c4.1-10.7 6.4-22.4 6.4-34.6 0-53-43-96-96-96-19.7 0-38.1 6-53.3 16.2C367 64.2 315.3 32 256 32c-88.4 0-160 71.6-160 160 0 2.7.1 5.4.2 8.1C40.2 219.8 0 273.2 0 336c0 79.5 64.5 144 144 144h368c70.7 0 128-57.3 128-128 0-61.9-44-113.6-102.4-125.4z';
+/** Same paths as `public/app-logo.svg` — inlined for Android TV WebView. */
+export const LOGO_CLOUD_PATH =
+  'M104 296c0-36 24-66 58-78Q168 132 256 120Q344 132 358 218c52 10 90 56 90 110c0 62-50 112-112 112H152c-62 0-112-50-112-112c0-48 30-88 72-104c-4-10-6-22-6-34c0-46 37-84 84-84c20 0 38 7 52 18Z';
+
+export const LOGO_SHIELD_PATH =
+  'M256 192C208 212 184 224 184 224L184 304C184 352 220 388 256 424C292 388 328 352 328 304L328 224C328 224 304 212 256 192Z';
 
 export default function AppLogo({
   className,
@@ -14,7 +17,7 @@ export default function AppLogo({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 640 512"
+      viewBox="0 0 512 512"
       width={width}
       height={height}
       className={className}
@@ -23,7 +26,8 @@ export default function AppLogo({
       role={title ? 'img' : undefined}
     >
       {title ? <title>{title}</title> : null}
-      <path d={CLOUD_PATH} />
+      <path d={LOGO_CLOUD_PATH} />
+      <path d={LOGO_SHIELD_PATH} />
     </svg>
   );
 }

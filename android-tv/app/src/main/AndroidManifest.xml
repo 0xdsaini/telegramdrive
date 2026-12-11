@@ -13,8 +13,9 @@
 
     <application
         android:allowBackup="true"
-        android:banner="@drawable/tv_banner"
-        android:icon="@drawable/ic_launcher_tile"
+        android:banner="@drawable/gs_tv_banner"
+        android:icon="@drawable/gs_tv_icon"
+        android:roundIcon="@drawable/gs_tv_icon"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.TelegramDriveTV"
@@ -22,6 +23,8 @@
 
         <activity
             android:name=".MainActivity"
+            android:banner="@drawable/gs_tv_banner"
+            android:icon="@drawable/gs_tv_icon"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:exported="true"
             android:launchMode="singleTask"

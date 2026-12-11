@@ -9,6 +9,9 @@ on:
       - 'src/**'
       - 'public/**'
       - 'scripts/pack-android-tv-assets.sh'
+      - 'scripts/generate-android-tv-icons.py'
+      - 'android-tv/app/src/main/res/drawable-nodpi/gs_tv_banner.png'
+      - 'android-tv/app/src/main/res/drawable-nodpi/gs_tv_icon.png'
       - 'package.json'
       - 'package-lock.json'
       - 'craco.config.js'
@@ -60,8 +63,26 @@ jobs:
         with:
           gradle-version: '8.2'
 
+      - name: Generate launcher PNGs from app-logo.svg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil
+          python3 scripts/generate-android-tv-icons.py
+
+      - name: Decode debug keystore
+        working-directory: android-tv/app
+        env:
+          ANDROID_TV_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_TV_DEBUG_KEYSTORE_B64 }}
+        run: |
+          echo "$ANDROID_TV_DEBUG_KEYSTORE_B64" | base64 -d > ci-debug.keystore
+          test -s ci-debug.keystore
+
       - name: Assemble debug APK
         working-directory: android-tv
+        env:
+          ANDROID_TV_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TV_DEBUG_KEYSTORE_PASSWORD }}
+          ANDROID_TV_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_TV_DEBUG_KEY_PASSWORD }}
+          ANDROID_TV_DEBUG_KEY_ALIAS: ${{ secrets.ANDROID_TV_DEBUG_KEY_ALIAS }}
         run: gradle assembleDebug --no-daemon
 
       - name: Upload APK

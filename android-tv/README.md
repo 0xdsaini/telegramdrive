@@ -60,6 +60,12 @@ Or copy the APK to a USB stick / send via `adb push` and open with a file manage
 
 From the first row in the grid, press **↑** to focus **Logout** (top right), then **OK**. **Menu** also logs out.
 
+## Launcher artwork
+
+Leanback tiles use **`drawable-nodpi/gs_tv_banner.png`** (320×180) and **`gs_tv_icon.png`** — white **cloud + shield** mark on brand blue, generated from **`public/app-logo.svg`**: `python3 scripts/generate-android-tv-icons.py` (stdlib + Pillow; CI runs this before `assembleDebug`).
+
+If the home row shows an old tile, `adb uninstall com.telegramdrive.tv.debug` once, install the latest CI APK, and confirm **1.0.13-tv** under app info (launchers cache banners).
+
 ## Refresh web bundle only
 
 ```bash
@@ -71,6 +77,7 @@ The script copies `build/` into `app/src/main/assets/` (not committed; `.gitigno
 
 ## Troubleshooting
 
+- **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`** — Debug APKs are signed with a fixed keystore from GitHub Actions secrets. Uninstall once (`adb uninstall com.telegramdrive.tv.debug`), then install the CI artifact. Later CI builds upgrade with `adb install -r`.
 - **Blank screen** — Run `npm run build:android-tv` so `assets/index.html` exists.
 - **Video won’t play / no service worker** — APK **1.0.1-tv+** wires `ServiceWorkerClient` to the asset loader so `progressive-sw.js` can register. In chrome://inspect console: `navigator.serviceWorker.controller` should be non-null after launch (reload once if needed).
 - **Stuck player / Back** — Force stop the app; **1.0.2-tv+** keeps the URL at `/assets/index.html?tv=1` instead of `folder/file.mkv`.
