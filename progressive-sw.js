@@ -4,7 +4,7 @@
  * File bytes are fetched from the page via TDLib (downloadFile + readFilePart).
  * STREAM_SW_REV=6 — TDLib: sequential 1 MiB parts (no single 2 MiB downloadFile).
  */
-const STREAM_SW_REV = 13;
+const STREAM_SW_REV = 14;
 
 const STREAM_CHUNK_MIDDLE_LIMIT = 512 * 1024;
 const STREAM_CHUNK_UPPER_LIMIT = 1024 * 1024;
@@ -18,6 +18,8 @@ const STREAMABLE_MIME_TYPE = /^(?:video|audio|image)\/[\w.+-]+$/;
 
 const deferredPromises = new Map();
 const streams = new Map();
+/** Window client id of the Drive tab that owns GramJS / MTProto parts */
+let gramLeaderClientId = null;
 
 /** WebK-style streamed saves: page enqueues bytes; hidden iframe hits /d/{id}. */
 const downloadMap = new Map();
@@ -207,6 +209,10 @@ async function openCache() {
 
 function pickPageClient(clients, preferredClientId) {
   if (!clients?.length) return null;
+  if (gramLeaderClientId) {
+    const leader = clients.find((c) => c.id === gramLeaderClientId);
+    if (leader) return leader;
+  }
   if (preferredClientId) {
     const match = clients.find((c) => c.id === preferredClientId);
     if (match) return match;
@@ -583,6 +589,26 @@ function toggleStreamInUse({ url, inUse }) {
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'STREAM_DEBUG_FLAG') {
     swDebugEnabled = Boolean(event.data.enabled);
+    return;
+  }
+  if (event.data?.type === 'REGISTER_GRAM_LEADER') {
+    const source = event.source;
+    if (source && 'id' in source) {
+      gramLeaderClientId = source.id;
+      swDebug('lifecycle', 'REGISTER_GRAM_LEADER', { clientId: gramLeaderClientId });
+    }
+    return;
+  }
+  if (event.data?.type === 'UNREGISTER_GRAM_LEADER') {
+    const source = event.source;
+    const sourceId = source && 'id' in source ? source.id : null;
+    if (!gramLeaderClientId || sourceId === gramLeaderClientId || sourceId == null) {
+      swDebug('lifecycle', 'UNREGISTER_GRAM_LEADER', {
+        clientId: gramLeaderClientId,
+        sourceId,
+      });
+      gramLeaderClientId = null;
+    }
     return;
   }
   if (event.data?.type === 'SKIP_WAITING') {
