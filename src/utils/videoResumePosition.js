@@ -7,8 +7,16 @@ const MIN_SAVE_SEC = 5;
 /** Treat the video as finished (forget position) when this close to the end. */
 const FINISHED_TAIL_SEC = 10;
 
+/** Fired on window whenever a saved position is written or cleared. detail: { chatId, messageId } */
+export const RESUME_UPDATED_EVENT = 'td-video-resume-updated';
+
 function storageKey(chatId, messageId) {
   return `${STORAGE_PREFIX}${chatId}:${messageId}`;
+}
+
+function notifyResumeUpdated(chatId, messageId) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(RESUME_UPDATED_EVENT, { detail: { chatId, messageId } }));
 }
 
 /** Drop expired entries so localStorage doesn't grow forever. */
@@ -43,20 +51,25 @@ export function saveResumePosition(chatId, messageId, seconds, duration) {
       Number.isFinite(duration) && duration > 0 && seconds >= duration - FINISHED_TAIL_SEC;
     if (seconds < MIN_SAVE_SEC || finished) {
       localStorage.removeItem(storageKey(chatId, messageId));
-      return;
+    } else {
+      localStorage.setItem(
+        storageKey(chatId, messageId),
+        JSON.stringify({
+          t: seconds,
+          d: Number.isFinite(duration) && duration > 0 ? duration : null,
+          savedAt: Date.now(),
+        }),
+      );
+      pruneExpired();
     }
-    localStorage.setItem(
-      storageKey(chatId, messageId),
-      JSON.stringify({ t: seconds, savedAt: Date.now() }),
-    );
-    pruneExpired();
   } catch {
     // ignore (quota / private mode)
   }
+  notifyResumeUpdated(chatId, messageId);
 }
 
-/** @returns {number | null} saved position in seconds, or null if none / expired */
-export function readResumePosition(chatId, messageId) {
+/** @returns {{ t: number, d: number | null } | null} saved position and duration, or null */
+export function readResumeEntry(chatId, messageId) {
   if (chatId == null || messageId == null) return null;
   try {
     const key = storageKey(chatId, messageId);
@@ -65,10 +78,15 @@ export function readResumePosition(chatId, messageId) {
       localStorage.removeItem(key);
       return null;
     }
-    return entry.t;
+    return { t: entry.t, d: Number.isFinite(entry.d) ? entry.d : null };
   } catch {
     return null;
   }
+}
+
+/** @returns {number | null} saved position in seconds, or null if none / expired */
+export function readResumePosition(chatId, messageId) {
+  return readResumeEntry(chatId, messageId)?.t ?? null;
 }
 
 /** Position to actually seek to, with a small rewind buffer. */

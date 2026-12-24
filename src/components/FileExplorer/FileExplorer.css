@@ -353,6 +353,21 @@
   font-size: 1rem;
 }
 
+.video-resume-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+
+.video-resume-bar-fill {
+  height: 100%;
+  background: #ff0000;
+}
+
 .video-duration-badge {
   position: absolute;
   right: 0.35rem;

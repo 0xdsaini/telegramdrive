@@ -5,6 +5,10 @@ import { captureVideoPosterFromStream } from '../../utils/captureVideoPosterFrom
 import { subscribePlaybackIdle } from '../../utils/streamBridge';
 import { formatVideoDuration } from '../../utils/mimeTypes';
 import { THUMBS_STORE_UPDATED_EVENT } from '../../utils/telegramThumbsStore';
+import {
+  RESUME_UPDATED_EVENT,
+  readResumeEntry,
+} from '../../utils/videoResumePosition';
 
 function scheduleBackgroundWork(fn) {
   if (typeof requestIdleCallback === 'function') {
@@ -39,6 +43,18 @@ const VideoPosterTile = ({
   const backfillIdleRef = useRef(null);
   const [visible, setVisible] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
+  const [resume, setResume] = useState(() => readResumeEntry(chatId, messageId));
+
+  useEffect(() => {
+    setResume(readResumeEntry(chatId, messageId));
+    const onResumeUpdated = (event) => {
+      if (event?.detail?.chatId === chatId && event?.detail?.messageId === messageId) {
+        setResume(readResumeEntry(chatId, messageId));
+      }
+    };
+    window.addEventListener(RESUME_UPDATED_EVENT, onResumeUpdated);
+    return () => window.removeEventListener(RESUME_UPDATED_EVENT, onResumeUpdated);
+  }, [chatId, messageId]);
 
   const applyPosterBlob = (posterBlob, dur) => {
     if (!posterBlob) {
@@ -194,6 +210,9 @@ const VideoPosterTile = ({
   }, [visible, telegramClient, chatId, messageId, fileName, retryToken]);
 
   const durationLabel = formatVideoDuration(durationSec);
+  const resumeDuration = resume?.d ?? durationSec;
+  const resumeFraction =
+    resume && resumeDuration > 0 ? Math.min(1, Math.max(0, resume.t / resumeDuration)) : 0;
 
   return (
     <div
@@ -216,6 +235,11 @@ const VideoPosterTile = ({
         </div>
       )}
       {durationLabel && <span className="video-duration-badge">{durationLabel}</span>}
+      {resumeFraction > 0 && (
+        <div className="video-resume-bar" aria-hidden>
+          <div className="video-resume-bar-fill" style={{ width: `${resumeFraction * 100}%` }} />
+        </div>
+      )}
     </div>
   );
 };

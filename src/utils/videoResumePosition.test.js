@@ -1,5 +1,7 @@
 import {
+  RESUME_UPDATED_EVENT,
   getResumeStartTime,
+  readResumeEntry,
   readResumePosition,
   saveResumePosition,
 } from './videoResumePosition';
@@ -36,5 +38,22 @@ describe('videoResumePosition', () => {
     expect(getResumeStartTime(100)).toBe(98);
     expect(getResumeStartTime(1)).toBe(0);
     expect(getResumeStartTime(null)).toBe(0);
+  });
+});
+
+describe('readResumeEntry', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('returns saved position and duration', () => {
+    saveResumePosition(-100, 7, 300, 1200);
+    expect(readResumeEntry(-100, 7)).toEqual({ t: 300, d: 1200 });
+  });
+
+  it('notifies listeners when a position is saved', () => {
+    const listener = jest.fn();
+    window.addEventListener(RESUME_UPDATED_EVENT, listener);
+    saveResumePosition(-100, 7, 300, 1200);
+    window.removeEventListener(RESUME_UPDATED_EVENT, listener);
+    expect(listener.mock.calls[0][0].detail).toEqual({ chatId: -100, messageId: 7 });
   });
 });
