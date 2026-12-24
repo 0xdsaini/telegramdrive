@@ -282,7 +282,9 @@
 
 .yt-player-subtitle-line {
   display: block;
-  margin: 0.1em 0;
+  /* Netflix-style: wrap inside a centered block capped at ~80% of the frame */
+  max-width: 80%;
+  margin: 0.1em auto;
   padding: 0;
   color: #fff;
   font-family:
@@ -296,7 +298,9 @@
   font-weight: 500;
   line-height: 1.25;
   letter-spacing: normal;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-wrap: balance;
   text-shadow:
     2px 2px 3px rgb(0, 0, 0),
     0 0 6px rgba(0, 0, 0, 0.9),
