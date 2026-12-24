@@ -112,6 +112,13 @@ export function useExplorerKeyboardNav({
         return;
       }
 
+      // A toolbar button clicked earlier keeps focus and shows a focus ring once
+      // arrow keys are used. Hand focus back to the grid so only the selection shows.
+      const active = document.activeElement;
+      if (active && active.tagName === 'BUTTON') {
+        active.blur();
+      }
+
       const gridItems = itemsRef.current;
       const length = gridItems.length;
 

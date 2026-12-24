@@ -67,6 +67,23 @@ describe('shouldIgnoreExplorerShortcuts', () => {
     expect(shouldIgnoreExplorerShortcuts(e, { streamOpen: true })).toBe(true);
     expect(shouldIgnoreExplorerShortcuts(e, { untrackedPanelOpen: true })).toBe(true);
   });
+
+  it('keeps arrow navigation working when a button has focus', () => {
+    const btn = document.createElement('button');
+    expect(shouldIgnoreExplorerShortcuts({ key: 'ArrowDown', target: btn }, {})).toBe(false);
+    expect(shouldIgnoreExplorerShortcuts({ key: 'ArrowLeft', target: btn }, {})).toBe(false);
+    expect(shouldIgnoreExplorerShortcuts({ key: 'Backspace', target: btn }, {})).toBe(false);
+  });
+
+  it('still lets a focused button handle Enter', () => {
+    const btn = document.createElement('button');
+    expect(shouldIgnoreExplorerShortcuts({ key: 'Enter', target: btn }, {})).toBe(true);
+  });
+
+  it('still ignores keys typed into text inputs', () => {
+    const input = document.createElement('input');
+    expect(shouldIgnoreExplorerShortcuts({ key: 'ArrowDown', target: input }, {})).toBe(true);
+  });
 });
 
 describe('clampIndex', () => {

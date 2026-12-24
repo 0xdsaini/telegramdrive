@@ -162,6 +162,11 @@ export function shouldIgnoreExplorerShortcuts(event, { streamOpen, untrackedPane
   }
 
   const tag = target.tagName;
+  if (tag === 'BUTTON') {
+    // A focused button (e.g. after clicking "Sort by name") must not block
+    // navigation keys. Only Enter is left alone, since it activates the button.
+    return event?.key === 'Enter';
+  }
   if (FOCUSABLE_FORM_TAGS.has(tag)) {
     return true;
   }
