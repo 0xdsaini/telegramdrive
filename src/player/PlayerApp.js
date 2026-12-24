@@ -33,6 +33,15 @@ export default function PlayerApp() {
     [],
   );
 
+  // Show the video name in the browser tab instead of the default "Telegram Drive".
+  // Uses the resolved file name once loaded, otherwise the title from the URL.
+  useEffect(() => {
+    const tabTitle = (player.open && player.title) || playSpec?.title;
+    if (tabTitle) {
+      document.title = tabTitle;
+    }
+  }, [playSpec, player.open, player.title]);
+
   useEffect(() => {
     restoreGhPagesSpaPath();
     redirectToAppBaseIfNeeded();
