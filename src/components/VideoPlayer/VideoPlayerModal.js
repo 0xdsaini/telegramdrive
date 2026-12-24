@@ -42,6 +42,11 @@ import {
   readGridAutoplayEnabled,
   writeGridAutoplayEnabled,
 } from '../../utils/videoAutoplayPreference';
+import {
+  getResumeStartTime,
+  readResumePosition,
+  saveResumePosition,
+} from '../../utils/videoResumePosition';
 import VideoSubtitleOverlay from './VideoSubtitleOverlay';
 import './VideoPlayerModal.css';
 
@@ -1089,6 +1094,15 @@ const VideoPlayerModal = ({
 
     const video = videoRef.current;
     let previousSrc = '';
+    const resumeInfo = parseStreamUrlInfo(streamUrl);
+    const resumeChatId = playMediaChatId ?? resumeInfo?.chatId;
+    const resumeMessageId = playMediaMessageId ?? resumeInfo?.messageId;
+    let lastResumeSaveAt = 0;
+    const saveResumeIfReady = () => {
+      if (resumeChatId == null || resumeMessageId == null) return;
+      if (video.readyState < 1 || video.seeking || !Number.isFinite(video.duration)) return;
+      saveResumePosition(resumeChatId, resumeMessageId, video.currentTime, video.duration);
+    };
     let cancelled = false;
     playbackRetryRef.current = false;
     setAudioTrackChoices([]);
@@ -1165,6 +1179,12 @@ const VideoPlayerModal = ({
             })();
           }
         }
+        if (name === 'loadedmetadata') {
+          const start = getResumeStartTime(readResumePosition(resumeChatId, resumeMessageId));
+          if (start > 0 && Number.isFinite(video.duration) && start < video.duration) {
+            video.currentTime = start;
+          }
+        }
         if (name === 'loadedmetadata' && !audioOnly) {
           const fileId = parseStreamUrlInfo(streamUrl)?.fileId;
           const saved = fileId ? readSavedAudioTrackKey(fileId) : null;
@@ -1187,8 +1207,14 @@ const VideoPlayerModal = ({
     const onTimeUpdate = () => {
       setCurrentTime(video.currentTime);
       setBuffered(getBufferSegments(video));
+      const now = Date.now();
+      if (now - lastResumeSaveAt > 3000) {
+        lastResumeSaveAt = now;
+        saveResumeIfReady();
+      }
     };
     video.addEventListener('timeupdate', onTimeUpdate);
+    window.addEventListener('pagehide', saveResumeIfReady);
 
     const onAudioTracksChanged = () => {
       const tracks = video.audioTracks;
@@ -1268,6 +1294,8 @@ const VideoPlayerModal = ({
       setIsPreparing(false);
       handlers.forEach(([name, fn]) => video.removeEventListener(name, fn));
       video.removeEventListener('timeupdate', onTimeUpdate);
+      window.removeEventListener('pagehide', saveResumeIfReady);
+      saveResumeIfReady();
       if (audioTrackList?.removeEventListener) {
         audioTrackList.removeEventListener('change', onAudioTracksChanged);
         audioTrackList.removeEventListener('addtrack', onAudioTracksChanged);
@@ -1284,7 +1312,16 @@ const VideoPlayerModal = ({
       video.load();
       if (hideControlsTimer.current) clearTimeout(hideControlsTimer.current);
     };
-  }, [open, streamUrl, bumpControlsVisible, preparePlayback, audioOnly, refreshSubtitleTracksUi]);
+  }, [
+    open,
+    streamUrl,
+    bumpControlsVisible,
+    preparePlayback,
+    audioOnly,
+    refreshSubtitleTracksUi,
+    playMediaChatId,
+    playMediaMessageId,
+  ]);
 
   useEffect(() => {
     if (!open || audioOnly) return undefined;
