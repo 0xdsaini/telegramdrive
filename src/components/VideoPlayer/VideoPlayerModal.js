@@ -164,6 +164,7 @@ const VideoPlayerModal = ({
   const seekStackRef = useRef({ side: null, burst: 0, steps: 0 });
   const transportLockRef = useRef(0);
   const preferredPlaybackRateRef = useRef(1);
+  const spaceHoldRef = useRef({ timer: null, down: false, boosted: false });
   const speedBoostRef = useRef({
     timer: null,
     active: false,
@@ -544,6 +545,45 @@ const VideoPlayerModal = ({
       }, HOLD_2X_MS);
     },
     [audioOnly, activateSpeedBoost, cancelSpeedBoostHoldTimer]
+  );
+
+  /**
+   * Spacebar hold = same 2x boost as touch hold (YouTube behaviour).
+   * Quick tap still toggles play/pause (on release, so a hold can cancel it).
+   */
+  const beginSpaceHold = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const hold = spaceHoldRef.current;
+    hold.down = true;
+    hold.boosted = false;
+    if (audioOnly || video.paused || video.ended) return;
+    cancelSpeedBoostHoldTimer();
+    hold.timer = window.setTimeout(() => {
+      hold.timer = null;
+      if (!hold.down) return;
+      hold.boosted = true;
+      activateSpeedBoost();
+    }, HOLD_2X_MS);
+  }, [audioOnly, activateSpeedBoost, cancelSpeedBoostHoldTimer]);
+
+  const endSpaceHold = useCallback(
+    ({ cancel = false } = {}) => {
+      const hold = spaceHoldRef.current;
+      if (!hold.down) return;
+      hold.down = false;
+      if (hold.timer) {
+        clearTimeout(hold.timer);
+        hold.timer = null;
+      }
+      if (hold.boosted) {
+        hold.boosted = false;
+        endSpeedBoostGesture();
+        return;
+      }
+      if (!cancel) togglePlay();
+    },
+    [endSpeedBoostGesture, togglePlay]
   );
 
   const handleVideoAreaClick = useCallback(
@@ -929,6 +969,7 @@ const VideoPlayerModal = ({
     if (!open) {
       setImmersiveMode(false);
       clearTapGesture();
+      endSpaceHold({ cancel: true });
       resetSpeedBoost();
       setSeekRipple(null);
       setCenterFlash(null);
@@ -945,7 +986,7 @@ const VideoPlayerModal = ({
       document.body.classList.remove('yt-player-open');
       unlockPlaybackOrientation();
     };
-  }, [open, clearTapGesture, resetSpeedBoost, resetSwipeDismiss]);
+  }, [open, clearTapGesture, endSpaceHold, resetSpeedBoost, resetSwipeDismiss]);
 
   useEffect(() => {
     if (!open || !IS_COARSE_POINTER) return undefined;
@@ -1007,6 +1048,9 @@ const VideoPlayerModal = ({
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       switch (e.key) {
         case ' ':
+          e.preventDefault();
+          if (!e.repeat) beginSpaceHold();
+          break;
         case 'k':
         case 'K':
           e.preventDefault();
@@ -1079,6 +1123,7 @@ const VideoPlayerModal = ({
     open,
     immersiveMode,
     togglePlay,
+    beginSpaceHold,
     toggleFullscreen,
     toggleMute,
     seekBy,
@@ -1088,6 +1133,22 @@ const VideoPlayerModal = ({
     volume,
     onClose,
   ]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyUp = (e) => {
+      if (e.key !== ' ') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      endSpaceHold();
+    };
+    const onBlur = () => endSpaceHold({ cancel: true });
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [open, endSpaceHold]);
 
   useEffect(() => {
     if (!open || !streamUrl || !videoRef.current) return undefined;
