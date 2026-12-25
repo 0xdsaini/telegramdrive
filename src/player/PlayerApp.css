@@ -45,3 +45,23 @@ body.player-tab-only {
   position: fixed;
   inset: 0;
 }
+/* The player tab always fills the window, in and out of native fullscreen
+   (Esc leaves fullscreen but the video keeps the full tab). */
+.player-tab-shell .yt-player-overlay {
+  padding: 0;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.player-tab-shell .yt-player-stage,
+.player-tab-shell .yt-player-stage--audio {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 100dvh;
+  aspect-ratio: unset;
+  border-radius: 0;
+  box-sizing: border-box;
+}

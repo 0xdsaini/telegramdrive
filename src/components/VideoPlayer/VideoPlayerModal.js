@@ -135,7 +135,7 @@ const VideoPlayerModal = ({
   open,
   title,
   streamUrl,
-  onClose,
+  onClose: onCloseProp,
   preparePlayback,
   audioOnly = false,
   subtitleVttText = null,
@@ -146,6 +146,9 @@ const VideoPlayerModal = ({
   enterFullscreen = true,
   onAutoplayNext = null,
 }) => {
+  // Player tab (playerOnly): the modal never closes itself (Esc, Space tap,
+  // backdrop, swipe, X). Only the browser's close button closes that tab.
+  const onClose = playerOnly ? undefined : onCloseProp;
   const stageRef = useRef(null);
   const startAtRef = useRef(startAtSeconds);
   startAtRef.current = startAtSeconds;
@@ -804,7 +807,7 @@ const VideoPlayerModal = ({
         swipe.axisChosen = false;
         if (offset >= SWIPE_DISMISS_CLOSE_PX) {
           resetSwipeDismiss();
-          onClose();
+          onClose?.();
           return;
         }
         resetSwipeDismiss();
@@ -1140,7 +1143,7 @@ const VideoPlayerModal = ({
           if (immersiveMode) {
             setImmersiveMode(false);
           } else if (!document.fullscreenElement) {
-            onClose();
+            onClose?.();
           }
           break;
         default:
@@ -1664,14 +1667,16 @@ const VideoPlayerModal = ({
           </div>
         ) : null}
         <div className="yt-player-topbar" onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            className="yt-player-topbtn yt-player-topbtn--close"
-            onClick={onClose}
-            aria-label="Close player"
-          >
-            <FaTimes />
-          </button>
+          {!playerOnly ? (
+            <button
+              type="button"
+              className="yt-player-topbtn yt-player-topbtn--close"
+              onClick={onClose}
+              aria-label="Close player"
+            >
+              <FaTimes />
+            </button>
+          ) : null}
           <div className="yt-player-settings-wrap yt-player-settings-wrap--top">
             <button
               type="button"
@@ -1689,14 +1694,16 @@ const VideoPlayerModal = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="yt-player-close yt-player-close--desktop"
-          onClick={onClose}
-          aria-label="Close player"
-        >
-          <FaTimes />
-        </button>
+        {!playerOnly ? (
+          <button
+            type="button"
+            className="yt-player-close yt-player-close--desktop"
+            onClick={onClose}
+            aria-label="Close player"
+          >
+            <FaTimes />
+          </button>
+        ) : null}
 
         <div
           className={`yt-player-video-wrap${audioOnly ? ' yt-player-video-wrap--audio' : ''}`}
