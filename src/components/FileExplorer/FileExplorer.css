@@ -503,6 +503,11 @@
   border-color: #0d6efd;
 }
 
+.action-buttons .new-folder-button,
+.action-buttons .toggle-untracked-button {
+  margin-left: 0; /* toolbar gap handles spacing */
+}
+
 .action-buttons button {
   display: flex;
   align-items: center;

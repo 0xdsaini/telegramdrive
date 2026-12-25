@@ -7,7 +7,8 @@ import React, {
   useCallback,
 } from 'react';
 import './FileExplorer.css';
-import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink, FaTimes, FaSortAlphaDown, FaThLarge, FaThList } from 'react-icons/fa';
+import UploadMenu from './UploadMenu';
+import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaTimes, FaSortAlphaDown, FaThLarge, FaThList } from 'react-icons/fa';
 import FileGridItem from './FileGridItem';
 import FolderGridItem from './FolderGridItem';
 import VideoPlayerModal from '../VideoPlayer/VideoPlayerModal';
@@ -1954,31 +1955,13 @@ const FileExplorer = () => {
         )}
         
         <div className="action-buttons">
-          <button 
-            className="upload-button" 
-            onClick={() => fileInputRef.current.click()}
-          >
-            <FaUpload /> Upload Files
-          </button>
+          <UploadMenu
+            uploading={uploading}
+            onUploadFiles={() => fileInputRef.current?.click()}
+            onUploadFolder={() => folderInputRef.current?.click()}
+            onUploadUrl={handleUploadFromUrl}
+          />
 
-          <button
-            type="button"
-            className="upload-button"
-            onClick={() => folderInputRef.current?.click()}
-            disabled={uploading}
-          >
-            <FaFolderPlus /> Upload Folder
-          </button>
-
-          <button
-            type="button"
-            className="upload-button"
-            onClick={handleUploadFromUrl}
-            disabled={uploading}
-          >
-            <FaLink /> Upload URL
-          </button>
-          
           <button 
             className="new-folder-button" 
             onClick={handleNewFolderClick}
