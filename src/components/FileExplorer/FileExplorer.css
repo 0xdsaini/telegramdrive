@@ -255,14 +255,14 @@
   border: none;
   border-radius: 0.3rem;
   background: transparent;
-  color: #343a40;
+  color: var(--tg-text, #343a40);
   font-size: 0.8rem;
   cursor: pointer;
   text-align: left;
 }
 
 .file-card-menu-item:hover {
-  background: var(--tg-surface-subtle, #f8f9fa);
+  background: var(--tg-surface-hover, #f8f9fa);
 }
 
 .file-card-menu-item--danger {
