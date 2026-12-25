@@ -5,10 +5,22 @@ const MESSAGE_ID_PARAM = 'message_id';
 const CHAT_PARAM = 'chat';
 const CHAT_ID_PARAM = 'chat_id';
 const TITLE_PARAM = 'title';
+const START_PARAM = 't';
+
+/**
+ * Parse `t` (seconds, e.g. `90` or `90.5`). Returns null if absent or invalid.
+ * @returns {number | null}
+ */
+function parseStartSeconds(raw) {
+  if (raw == null || raw === '') return null;
+  if (!/^\d+(\.\d+)?$/.test(raw.trim())) return null;
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+}
 
 /**
  * @param {Location | { search?: string }} loc
- * @returns {{ chatId: number, messageId: number, title?: string } | null}
+ * @returns {{ chatId: number, messageId: number, title?: string, startAt?: number } | null}
  */
 export function parsePlayMediaFromLocation(loc = window.location) {
   const search = loc?.search ?? '';
@@ -24,7 +36,8 @@ export function parsePlayMediaFromLocation(loc = window.location) {
     return null;
   }
   const title = params.get(TITLE_PARAM) || undefined;
-  return { chatId, messageId, title };
+  const startAt = parseStartSeconds(params.get(START_PARAM));
+  return { chatId, messageId, title, startAt: startAt ?? undefined };
 }
 
 /**

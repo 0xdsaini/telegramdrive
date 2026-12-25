@@ -137,9 +137,12 @@ const VideoPlayerModal = ({
   playerOnly = false,
   playMediaChatId = null,
   playMediaMessageId = null,
+  startAtSeconds = null,
   onAutoplayNext = null,
 }) => {
   const stageRef = useRef(null);
+  const startAtRef = useRef(startAtSeconds);
+  startAtRef.current = startAtSeconds;
   const videoRef = useRef(null);
   const touchGestureRef = useRef(null);
   const swipeDismissYRef = useRef(0);
@@ -1241,9 +1244,15 @@ const VideoPlayerModal = ({
           }
         }
         if (name === 'loadedmetadata') {
-          const start = getResumeStartTime(readResumePosition(resumeChatId, resumeMessageId));
-          if (start > 0 && Number.isFinite(video.duration) && start < video.duration) {
-            video.currentTime = start;
+          // An explicit ?t= in the URL wins over the saved position.
+          const explicitStart = startAtRef.current;
+          if (explicitStart != null && Number.isFinite(video.duration) && explicitStart < video.duration) {
+            video.currentTime = explicitStart;
+          } else {
+            const start = getResumeStartTime(readResumePosition(resumeChatId, resumeMessageId));
+            if (start > 0 && Number.isFinite(video.duration) && start < video.duration) {
+              video.currentTime = start;
+            }
           }
         }
         if (name === 'loadedmetadata' && !audioOnly) {

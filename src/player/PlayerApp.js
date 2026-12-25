@@ -156,6 +156,7 @@ export default function PlayerApp() {
         title={player.title}
         streamUrl={player.url}
         audioOnly={player.audioOnly}
+        startAtSeconds={playSpec?.startAt ?? null}
         subtitleVttText={null}
         preparePlayback={preparePlayback}
         playerOnly

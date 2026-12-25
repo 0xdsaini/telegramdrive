@@ -37,3 +37,19 @@ describe('playMediaUrl', () => {
     expect(url).toContain('title=a.mp4');
   });
 });
+describe('playMediaUrl start time (?t=)', () => {
+  it('parses t as seconds', () => {
+    expect(
+      parsePlayMediaFromLocation({ search: '?playmedia=1&chat=2&t=90' }).startAt,
+    ).toBe(90);
+    expect(
+      parsePlayMediaFromLocation({ search: '?playmedia=1&chat=2&t=12.5' }).startAt,
+    ).toBe(12.5);
+  });
+
+  it('ignores missing or invalid t', () => {
+    expect(parsePlayMediaFromLocation({ search: '?playmedia=1&chat=2' }).startAt).toBeUndefined();
+    expect(parsePlayMediaFromLocation({ search: '?playmedia=1&chat=2&t=-5' }).startAt).toBeUndefined();
+    expect(parsePlayMediaFromLocation({ search: '?playmedia=1&chat=2&t=1m30s' }).startAt).toBeUndefined();
+  });
+});
