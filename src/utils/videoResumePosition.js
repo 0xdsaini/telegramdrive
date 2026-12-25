@@ -1,7 +1,5 @@
 const STORAGE_PREFIX = 'td-video-resume:';
 const EXPIRY_MS = 3 * 24 * 60 * 60 * 1000;
-/** Start this many seconds before the saved point so the viewer keeps some context. */
-export const RESUME_REWIND_SEC = 2;
 /** Don't bother remembering positions this close to the start. */
 const MIN_SAVE_SEC = 5;
 /** Treat the video as finished (forget position) when this close to the end. */
@@ -89,8 +87,8 @@ export function readResumePosition(chatId, messageId) {
   return readResumeEntry(chatId, messageId)?.t ?? null;
 }
 
-/** Position to actually seek to, with a small rewind buffer. */
+/** Position to seek to on resume: exactly where it was saved. */
 export function getResumeStartTime(savedSeconds) {
-  if (savedSeconds == null) return 0;
-  return Math.max(0, savedSeconds - RESUME_REWIND_SEC);
+  if (savedSeconds == null || !Number.isFinite(savedSeconds)) return 0;
+  return Math.max(0, savedSeconds);
 }

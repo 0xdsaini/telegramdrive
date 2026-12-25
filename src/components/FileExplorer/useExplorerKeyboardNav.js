@@ -18,6 +18,8 @@ export function useExplorerKeyboardNav({
   onGoParent,
   highlightExitedFolderOnUpRef,
   streamOpen,
+  streamPreviewWindowed = false,
+  onPreviewItem,
   untrackedPanelOpen,
 }) {
   const items = useMemo(() => buildExplorerGridItems(currentFolder), [currentFolder]);
@@ -99,9 +101,11 @@ export function useExplorerKeyboardNav({
 
   useEffect(() => {
     const onKey = (event) => {
+      // A windowed (Space) preview keeps the grid live: arrows move the selection
+      // and the preview follows it. Any other open player blocks explorer keys.
       if (
         shouldIgnoreExplorerShortcuts(event, {
-          streamOpen,
+          streamOpen: streamOpen && !streamPreviewWindowed,
           untrackedPanelOpen,
         })
       ) {
@@ -134,11 +138,26 @@ export function useExplorerKeyboardNav({
           .slice(0, length)
           .map((el) => (el ? Math.round(el.getBoundingClientRect().top) : null));
         const columns = countGridColumns(rowTops);
+        if (streamOpen) {
+          const next = moveSelectionInGrid(action, selectedIndexRef.current, length, columns);
+          if (next == null || next === selectedIndexRef.current) {
+            return;
+          }
+          selectedIndexRef.current = next;
+          setSelectedIndex(next);
+          onPreviewItem?.(gridItems[next]);
+          return;
+        }
         setSelectedIndex((prev) => moveSelectionInGrid(action, prev, length, columns));
         return;
       }
 
-      const openSelectedItem = () => {
+      // Other keys are not handled while a preview is open.
+      if (streamOpen) {
+        return;
+      }
+
+      const openSelectedItem = (opts) => {
         const idx = selectedIndexRef.current;
         if (idx == null || idx < 0 || idx >= length) {
           return false;
@@ -150,7 +169,7 @@ export function useExplorerKeyboardNav({
         if (item.type === 'folder') {
           onOpenFolder?.(item.name);
         } else {
-          onOpenFile?.(item.name);
+          onOpenFile?.(item.name, opts);
         }
         return true;
       };
@@ -177,7 +196,12 @@ export function useExplorerKeyboardNav({
           return;
         }
         event.preventDefault();
-        openSelectedItem();
+        // Holding Space must not keep re-opening the item.
+        if (event.key === ' ' && event.repeat) {
+          return;
+        }
+        // Space opens in the normal (windowed) player, not fullscreen.
+        openSelectedItem(event.key === ' ' ? { windowed: true } : undefined);
         return;
       }
 
@@ -201,7 +225,16 @@ export function useExplorerKeyboardNav({
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [streamOpen, untrackedPanelOpen, currentPath, onOpenFolder, onOpenFile, onGoParent]);
+  }, [
+    streamOpen,
+    streamPreviewWindowed,
+    onPreviewItem,
+    untrackedPanelOpen,
+    currentPath,
+    onOpenFolder,
+    onOpenFile,
+    onGoParent,
+  ]);
 
   return {
     selectedIndex,

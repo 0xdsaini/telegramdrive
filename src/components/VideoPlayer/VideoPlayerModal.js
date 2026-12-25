@@ -50,6 +50,8 @@ import {
 import VideoSubtitleOverlay from './VideoSubtitleOverlay';
 import './VideoPlayerModal.css';
 
+const ARROW_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+
 const VIDEO_EVENTS = [
   'loadstart',
   'progress',
@@ -138,6 +140,7 @@ const VideoPlayerModal = ({
   playMediaChatId = null,
   playMediaMessageId = null,
   startAtSeconds = null,
+  enterFullscreen = true,
   onAutoplayNext = null,
 }) => {
   const stageRef = useRef(null);
@@ -404,6 +407,8 @@ const VideoPlayerModal = ({
   const enterPlaybackChrome = useCallback(async () => {
     const stage = stageRef.current;
     if (!stage) return;
+    // Opened windowed (e.g. Space from the explorer): stay in the normal view.
+    if (!enterFullscreen) return;
 
     const req =
       stage.requestFullscreen?.bind(stage)
@@ -426,7 +431,7 @@ const VideoPlayerModal = ({
     } else {
       await lockLandscapeForPlayback();
     }
-  }, [audioOnly]);
+  }, [audioOnly, enterFullscreen]);
 
   const resetSwipeDismiss = useCallback(() => {
     swipeDismissYRef.current = 0;
@@ -552,7 +557,8 @@ const VideoPlayerModal = ({
 
   /**
    * Spacebar hold = same 2x boost as touch hold (YouTube behaviour).
-   * Quick tap still toggles play/pause (on release, so a hold can cancel it).
+   * Quick tap toggles play/pause (windowed view: closes the player). On release,
+   * so a hold can cancel it.
    */
   const beginSpaceHold = useCallback(() => {
     const video = videoRef.current;
@@ -584,9 +590,16 @@ const VideoPlayerModal = ({
         endSpeedBoostGesture();
         return;
       }
-      if (!cancel) togglePlay();
+      if (cancel) return;
+      // Windowed (non-fullscreen) view: a Space tap closes the player and leaves
+      // the explorer selection in place. Fullscreen keeps Space = play/pause.
+      if (onClose && !document.fullscreenElement) {
+        onClose();
+        return;
+      }
+      togglePlay();
     },
-    [endSpeedBoostGesture, togglePlay]
+    [endSpeedBoostGesture, togglePlay, onClose]
   );
 
   const handleVideoAreaClick = useCallback(
@@ -1049,6 +1062,8 @@ const VideoPlayerModal = ({
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Windowed preview: arrows belong to the explorer (move selection / next file).
+      if (!enterFullscreen && ARROW_KEYS.has(e.key)) return;
       switch (e.key) {
         case ' ':
           e.preventDefault();
@@ -1135,6 +1150,7 @@ const VideoPlayerModal = ({
     adjustPlaybackRate,
     volume,
     onClose,
+    enterFullscreen,
   ]);
 
   useEffect(() => {

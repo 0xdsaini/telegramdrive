@@ -285,6 +285,9 @@ export function interpretExplorerKey(event) {
   if (key === 'Enter' && !mod && !event.shiftKey && !event.altKey) {
     return 'openItem';
   }
+  if (key === ' ' && !mod && !event.shiftKey && !event.altKey) {
+    return 'openItem';
+  }
   if (key === 'Escape' && !mod) {
     return 'clearSelection';
   }

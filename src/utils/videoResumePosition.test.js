@@ -34,9 +34,9 @@ describe('videoResumePosition', () => {
     expect(readResumePosition(-100, 42)).toBeNull();
   });
 
-  it('rewinds 2 seconds and never goes negative', () => {
-    expect(getResumeStartTime(100)).toBe(98);
-    expect(getResumeStartTime(1)).toBe(0);
+  it('resumes at the saved point, no rewind', () => {
+    expect(getResumeStartTime(100)).toBe(100);
+    expect(getResumeStartTime(1)).toBe(1);
     expect(getResumeStartTime(null)).toBe(0);
   });
 });

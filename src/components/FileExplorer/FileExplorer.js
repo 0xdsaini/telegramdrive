@@ -97,6 +97,7 @@ const CLOSED_STREAM_PLAYER = {
   subtitleVttText: null,
   chatId: null,
   messageId: null,
+  windowed: false,
 };
 
 function folderNodeForExplorerPath(fileStructure, folderPath) {
@@ -894,10 +895,18 @@ const FileExplorer = () => {
     currentFolder,
     currentPath,
     onOpenFolder: handleFolderClick,
-    onOpenFile: (fileName) => keyboardOpenFileRef.current(fileName),
+    onOpenFile: (fileName, opts) => keyboardOpenFileRef.current(fileName, opts),
     onGoParent: goToParent,
     highlightExitedFolderOnUpRef,
     streamOpen: streamPlayer.open,
+    streamPreviewWindowed: streamPlayer.open && streamPlayer.windowed,
+    onPreviewItem: (item) => {
+      if (item?.type === 'file' && isStreamableMediaFileName(item.name)) {
+        keyboardOpenFileRef.current(item.name, { windowed: true });
+      } else {
+        handleStreamClose();
+      }
+    },
     untrackedPanelOpen: untrackedFilesState.isPanelVisible,
   });
 
@@ -1599,7 +1608,7 @@ const FileExplorer = () => {
   };
 
   const openStreamForFile = useCallback(
-    async (fileName, e) => {
+    async (fileName, e, opts = {}) => {
       e?.stopPropagation?.();
       captureExplorerScroll();
       if (isAudioFileName(fileName)) {
@@ -1649,6 +1658,7 @@ const FileExplorer = () => {
           subtitleVttText: null,
           chatId: selectedChatId,
           messageId: fileEntry.message_id,
+          windowed: !!opts.windowed,
         });
 
         const [resolved] = await Promise.all([
@@ -1719,6 +1729,7 @@ const FileExplorer = () => {
           subtitleVttText: null,
           chatId: selectedChatId,
           messageId: resolved.messageId,
+          windowed: !!opts.windowed,
         });
 
         if (sidecarEntry && !audioOnly) {
@@ -1771,9 +1782,18 @@ const FileExplorer = () => {
     }
   }, [currentFolder, streamPlayer.title, openStreamForFile]);
 
-  keyboardOpenFileRef.current = (fileName) => {
+  const handleStreamClose = () => {
+    urlWriteModeRef.current = 'replace';
+    if (streamPlayer.fileId != null) {
+      unregisterPlaybackFileId(streamPlayer.fileId);
+    }
+    clearSidecarSubtitleState();
+    setStreamPlayer({ ...CLOSED_STREAM_PLAYER });
+  };
+
+  keyboardOpenFileRef.current = (fileName, opts) => {
     if (isStreamableMediaFileName(fileName)) {
-      void openStreamForFile(fileName, null);
+      void openStreamForFile(fileName, null, opts);
     }
   };
 
@@ -2170,16 +2190,10 @@ const FileExplorer = () => {
         subtitleVttText={streamPlayer.subtitleVttText}
         playMediaChatId={streamPlayer.chatId}
         playMediaMessageId={streamPlayer.messageId}
+        enterFullscreen={!streamPlayer.windowed}
         preparePlayback={preparePlayback}
         onAutoplayNext={handleAutoplayNext}
-        onClose={() => {
-          urlWriteModeRef.current = 'replace';
-          if (streamPlayer.fileId != null) {
-            unregisterPlaybackFileId(streamPlayer.fileId);
-          }
-          clearSidecarSubtitleState();
-          setStreamPlayer({ ...CLOSED_STREAM_PLAYER });
-        }}
+        onClose={handleStreamClose}
       />
     </div>
   );
