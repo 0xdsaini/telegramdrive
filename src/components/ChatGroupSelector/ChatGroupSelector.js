@@ -132,7 +132,7 @@ const ChatGroupSelector = () => {
       
       {!selectedChatId && !isLoading && !error && chatGroups.length > 0 && (
         <div className="search-container">
-          <FaSearch style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#6c757d' }} />
+          <FaSearch style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--tg-text-muted, #6c757d)' }} />
           <input
             type="text"
             className="search-input"

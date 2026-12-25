@@ -8,7 +8,7 @@
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background-color: #f5f7fa;
+  background-color: var(--tg-surface-subtle, #f5f7fa);
 }
 
 .app-bootstrap-loading {
@@ -19,7 +19,7 @@
   justify-content: center;
   gap: 0.5rem;
   padding: 2rem;
-  color: #334155;
+  color: var(--tg-text, #334155);
 }
 
 .app-bootstrap-loading-title {
@@ -31,7 +31,7 @@
 .app-bootstrap-loading-detail {
   margin: 0;
   font-size: 0.95rem;
-  color: #64748b;
+  color: var(--tg-text-muted, #64748b);
 }
 
 /* File explorer container styles */

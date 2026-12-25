@@ -3,8 +3,8 @@
   justify-content: space-between;
   align-items: center;
   padding: 16px 24px;
-  background-color: white;
-  border-bottom: 1px solid #e9ecef;
+  background-color: var(--tg-surface, #fff);
+  border-bottom: 1px solid var(--tg-border, #e9ecef);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
@@ -17,11 +17,11 @@
   display: flex;
   align-items: center;
   font-size: 16px;
-  color: #333;
-  background-color: #f8f9fa;
+  color: var(--tg-text, #333);
+  background-color: var(--tg-surface-subtle, #f8f9fa);
   padding: 8px 16px;
   border-radius: 8px;
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--tg-border, #e9ecef);
   transition: all 0.2s ease;
 }
 
@@ -43,10 +43,10 @@
   display: flex;
   align-items: center;
   padding: 8px 16px;
-  background-color: #f8f9fa;
-  border: 1px solid #e9ecef;
+  background-color: var(--tg-surface-subtle, #f8f9fa);
+  border: 1px solid var(--tg-border, #e9ecef);
   border-radius: 8px;
-  color: #495057;
+  color: var(--tg-text, #495057);
   font-size: 14px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -54,8 +54,8 @@
 }
 
 .logout-button:hover {
-  background-color: #e9ecef;
-  color: #212529;
+  background-color: var(--tg-surface-hover, #e9ecef);
+  color: var(--tg-text, #212529);
   transform: translateY(-1px);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }

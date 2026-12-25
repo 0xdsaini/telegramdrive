@@ -1,5 +1,5 @@
 .chat-group-selector {
-  background-color: white;
+  background-color: var(--tg-surface, #fff);
   border-radius: 12px;
   padding: 20px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
@@ -18,13 +18,13 @@
   align-items: center;
   margin-bottom: 20px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e9ecef;
+  border-bottom: 1px solid var(--tg-border, #e9ecef);
 }
 
 .selector-header h3 {
   margin: 0;
   font-size: 18px;
-  color: #333;
+  color: var(--tg-text, #333);
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -50,23 +50,23 @@
 }
 
 .refresh-button {
-  background-color: #f1f3f5;
-  color: #495057;
+  background-color: var(--tg-surface-subtle, #f1f3f5);
+  color: var(--tg-text, #495057);
 }
 
 .refresh-button:hover {
-  background-color: #e9ecef;
-  color: #212529;
+  background-color: var(--tg-surface-hover, #e9ecef);
+  color: var(--tg-text, #212529);
 }
 
 .refresh-button:disabled {
-  background-color: #f8f9fa;
-  color: #adb5bd;
+  background-color: var(--tg-surface-subtle, #f8f9fa);
+  color: var(--tg-text-muted, #adb5bd);
   cursor: not-allowed;
 }
 
 .logout-button {
-  background-color: #f8d7da;
+  background-color: var(--tg-tint-red, #f8d7da);
   color: #dc3545;
 }
 
@@ -83,9 +83,9 @@
   width: 100%;
   padding: 10px 16px 10px 36px;
   border-radius: 8px;
-  border: 1px solid #dee2e6;
+  border: 1px solid var(--tg-border, #dee2e6);
   font-size: 14px;
-  color: #495057;
+  color: var(--tg-text, #495057);
   transition: all 0.2s ease;
   box-sizing: border-box;
 }
@@ -102,21 +102,21 @@
   margin: 0;
   max-height: 350px;
   overflow-y: auto;
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--tg-border, #e9ecef);
   border-radius: 8px;
-  background-color: white;
+  background-color: var(--tg-surface, #fff);
 }
 
 .chat-item {
   padding: 12px 16px;
-  border-bottom: 1px solid #e9ecef;
+  border-bottom: 1px solid var(--tg-border, #e9ecef);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
   transition: background-color 0.2s ease;
   position: relative;
-  border: 1px solid #eaeaea;
+  border: 1px solid var(--tg-border, #eaeaea);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
 }
 
@@ -125,11 +125,11 @@
 }
 
 .chat-item:hover {
-  background-color: #f8f9fa;
+  background-color: var(--tg-surface-subtle, #f8f9fa);
 }
 
 .chat-item.selected {
-  background-color: #e6f7ff;
+  background-color: var(--tg-tint-blue, #e6f7ff);
   border-left: 3px solid #0088cc;
 }
 
@@ -171,7 +171,7 @@
 .chat-title {
   font-weight: 500;
   font-size: 15px;
-  color: #333;
+  color: var(--tg-text, #333);
   margin-left: 12px;
   white-space: nowrap;
   overflow: hidden;
@@ -181,8 +181,8 @@
 
 .chat-type {
   font-size: 12px;
-  color: #6c757d;
-  background-color: #f8f9fa;
+  color: var(--tg-text-muted, #6c757d);
+  background-color: var(--tg-surface-subtle, #f8f9fa);
   padding: 3px 8px;
   border-radius: 12px;
   font-weight: 500;
@@ -198,7 +198,7 @@
 .dry-mode-toggle {
   margin-top: 15px;
   padding: 10px;
-  background-color: #f5f5f5;
+  background-color: var(--tg-surface-subtle, #f5f5f5);
   border-radius: 8px;
   text-align: left;
 }
@@ -211,7 +211,7 @@
   cursor: pointer;
   font-size: 16px;
   padding: 5px 0;
-  color: #333;
+  color: var(--tg-text, #333);
 }
 
 .toggle-button svg {
@@ -230,15 +230,15 @@
 .dry-mode-description {
   margin-top: 5px;
   font-size: 12px;
-  color: #666;
+  color: var(--tg-text-muted, #666);
   line-height: 1.4;
 }
 
 .loading-message, .error-message, .empty-message {
   padding: 20px;
   text-align: center;
-  color: #6c757d;
-  background-color: #f8f9fa;
+  color: var(--tg-text-muted, #6c757d);
+  background-color: var(--tg-surface-subtle, #f8f9fa);
   border-radius: 8px;
   margin: 16px 0;
   display: flex;
@@ -249,13 +249,13 @@
 
 .error-message {
   color: #dc3545;
-  background-color: #f8d7da;
+  background-color: var(--tg-tint-red, #f8d7da);
 }
 
 .selected-chat-info {
   margin-top: 16px;
   padding: 16px;
-  background-color: #e6f7ff;
+  background-color: var(--tg-tint-blue, #e6f7ff);
   border-radius: 8px;
   text-align: center;
   border: 1px solid rgba(0, 136, 204, 0.2);
@@ -274,7 +274,7 @@
 
 .help-text {
   font-size: 13px;
-  color: #6c757d;
+  color: var(--tg-text-muted, #6c757d);
   margin-top: 8px;
   line-height: 1.4;
 }

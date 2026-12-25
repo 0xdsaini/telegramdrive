@@ -15,7 +15,7 @@
   z-index: 50;
   min-width: 11rem;
   padding: 0.35rem;
-  background: #fff;
+  background: var(--tg-surface, #fff);
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 0.5rem;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
@@ -41,7 +41,7 @@
   cursor: pointer;
   text-align: left;
   font-size: 0.95rem;
-  color: #212529;
+  color: var(--tg-text, #212529);
 }
 
 .action-buttons .upload-menu-panel .upload-menu-item:hover:not(:disabled) {

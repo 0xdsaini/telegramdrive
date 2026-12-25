@@ -21,3 +21,30 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+/*
+ * Theme tokens. Light values are the fallbacks used in var(--tg-*, <light>)
+ * in component CSS; dark values apply when the system prefers dark.
+ */
+:root {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --tg-surface: #1e2227;
+    --tg-surface-subtle: #171a1e;
+    --tg-surface-hover: #2a3036;
+    --tg-border: #3a4149;
+    --tg-text: #e6e8eb;
+    --tg-text-muted: #9aa3ad;
+    --tg-tint-blue: #14293b;
+    --tg-tint-red: #3a1e21;
+  }
+
+  html,
+  body {
+    background-color: var(--tg-surface-subtle, #171a1e);
+  }
+}

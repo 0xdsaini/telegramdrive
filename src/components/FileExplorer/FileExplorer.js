@@ -2135,7 +2135,7 @@ const FileExplorer = () => {
         <div className={`file-grid ${viewMode === 'list' ? 'file-grid--list' : ''} ${viewSwitching ? 'file-grid--no-anim' : ''}`}>
           {folderIsEmpty ? (
             <div className={`empty-state ${isDragging ? 'drag-over' : ''}`}>
-              <FaFolder style={{ fontSize: '48px', color: '#adb5bd', marginBottom: '16px' }} />
+              <FaFolder style={{ fontSize: '48px', color: 'var(--tg-text-muted, #adb5bd)', marginBottom: '16px' }} />
               <h3>This folder is empty</h3>
               <p>Drag and drop files here or use the upload button</p>
               <button 
