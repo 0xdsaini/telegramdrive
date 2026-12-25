@@ -439,16 +439,19 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: yt-center-flash 0.6s cubic-bezier(0.25, 0.6, 0.4, 1) forwards;
+  animation: yt-center-flash 0.25s ease-out forwards;
 }
 
+/* Scales with the player: 65.28px max (desktop), ~40.96px min (phones).
+   Glyph box is 85 units tall; widths keep each glyph's own proportions. */
 .yt-player-center-flash-icon {
-  height: 102px;
-  width: 68px;
+  --flash-icon-h: clamp(40.96px, 8.96cqmin, 65.28px);
+  height: var(--flash-icon-h);
+  width: calc(var(--flash-icon-h) * 57 / 85);
 }
 
 .yt-player-center-flash--pause .yt-player-center-flash-icon {
-  width: 70px;
+  width: calc(var(--flash-icon-h) * 58 / 85);
 }
 
 @keyframes yt-center-flash {
@@ -464,8 +467,8 @@
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(3.2);
-    filter: blur(6px);
+    transform: translate(-50%, -50%) scale(2.54);
+    filter: blur(4.2px);
   }
 }
 
