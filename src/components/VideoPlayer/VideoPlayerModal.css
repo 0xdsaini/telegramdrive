@@ -439,7 +439,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: yt-center-flash 0.25s ease-out forwards;
+  animation: yt-center-flash 0.25s linear forwards;
 }
 
 /* Scales with the player: 65.28px max (desktop), ~40.96px min (phones).
