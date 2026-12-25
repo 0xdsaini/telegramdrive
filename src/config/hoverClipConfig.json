@@ -1,0 +1,19 @@
+{
+  "clipLengthSec": 3,
+  "points": [
+    { "pct": 0.023 },
+    { "pct": 0.16 },
+    { "pct": 0.023, "plusSec": 3 },
+    { "pct": 0.32 },
+    { "pct": 0.023, "plusSec": 6 },
+    { "pct": 0.64 },
+    { "pct": 0.023, "plusSec": 9 },
+    { "pct": 0.8 },
+    { "pct": 0.023, "plusSec": 12 },
+    { "pct": 0.99 },
+    { "pct": 0.023, "plusSec": 15 },
+    { "pct": 0.99, "plusSec": 3 },
+    { "pct": 0.023, "plusSec": 18 },
+    { "pct": 0.99, "plusSec": 6 }
+  ]
+}

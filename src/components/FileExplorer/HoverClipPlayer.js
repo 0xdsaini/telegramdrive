@@ -18,7 +18,7 @@ const END_POLL_MS = 50;
 let stopActivePreview = null;
 
 /**
- * Hover preview: plays 3 s clips at 20/40/60/80% of the video, one after another.
+ * Hover preview: plays 3 s clips of the video, one after another, at the positions set in src/utils/hoverClipSchedule.js.
  *
  * Two stacked <video> layers share one stream URL:
  *  - the front layer plays clip N (visible);
