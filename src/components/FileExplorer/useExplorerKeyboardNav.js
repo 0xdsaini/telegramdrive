@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   buildExplorerGridItems,
+  countGridColumns,
   gridItemsSignature,
   interpretExplorerKey,
-  moveSelection,
+  moveSelectionInGrid,
   resolveSelectionAfterPathChange,
   selectionIndexForItemKey,
   shouldIgnoreExplorerShortcuts,
@@ -122,13 +123,18 @@ export function useExplorerKeyboardNav({
       const gridItems = itemsRef.current;
       const length = gridItems.length;
 
-      if (action === 'prev' || action === 'next') {
+      if (action === 'prev' || action === 'next' || action === 'up' || action === 'down') {
         if (length === 0) {
           return;
         }
         event.preventDefault();
-        const delta = action === 'next' ? 1 : -1;
-        setSelectedIndex((prev) => moveSelection(delta, prev, length));
+        // Measure the rendered grid so columns follow the real layout (resize,
+        // video-tile width, mobile single column).
+        const rowTops = itemRefs.current
+          .slice(0, length)
+          .map((el) => (el ? Math.round(el.getBoundingClientRect().top) : null));
+        const columns = countGridColumns(rowTops);
+        setSelectedIndex((prev) => moveSelectionInGrid(action, prev, length, columns));
         return;
       }
 

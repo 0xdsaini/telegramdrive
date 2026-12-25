@@ -144,6 +144,68 @@ export function moveSelection(delta, index, length) {
   return clampIndex(base + delta, length);
 }
 
+/**
+ * Number of grid columns, inferred from the vertical position of each rendered
+ * item (in DOM order). Items sharing the first item's row top form row 0.
+ * @param {Array<number|null|undefined>} rowTops
+ * @returns {number} at least 1
+ */
+export function countGridColumns(rowTops) {
+  if (!Array.isArray(rowTops) || rowTops.length === 0) {
+    return 1;
+  }
+  const first = rowTops[0];
+  if (first == null) {
+    return 1;
+  }
+  let cols = 0;
+  for (const top of rowTops) {
+    if (top == null || Math.abs(top - first) > 1) {
+      break;
+    }
+    cols += 1;
+  }
+  return Math.max(1, cols);
+}
+
+/**
+ * Finder-style 2D movement in a grid laid out row by row.
+ * - left/right: previous / next item (wraps linearly)
+ * - up/down: same column one row up / down. Down from a short last row jumps
+ *   to the last item; up on the first row stays put.
+ * @param {'prev'|'next'|'up'|'down'} direction
+ * @returns {number|null}
+ */
+export function moveSelectionInGrid(direction, index, length, columns = 1) {
+  if (length <= 0) {
+    return null;
+  }
+  const cols = Math.max(1, columns);
+  if (index == null || Number.isNaN(index)) {
+    return 0;
+  }
+  const idx = clampIndex(index, length);
+
+  if (direction === 'prev') {
+    return clampIndex(idx - 1, length);
+  }
+  if (direction === 'next') {
+    return clampIndex(idx + 1, length);
+  }
+  if (direction === 'up') {
+    return idx - cols >= 0 ? idx - cols : idx;
+  }
+  if (direction === 'down') {
+    if (idx + cols < length) {
+      return idx + cols;
+    }
+    const row = Math.floor(idx / cols);
+    const lastRow = Math.floor((length - 1) / cols);
+    return row < lastRow ? length - 1 : idx;
+  }
+  return idx;
+}
+
 export function shouldIgnoreExplorerShortcuts(event, { streamOpen, untrackedPanelOpen } = {}) {
   if (streamOpen || untrackedPanelOpen) {
     return true;
@@ -203,7 +265,7 @@ export function shouldClearExplorerGridSelection(target) {
 }
 
 /**
- * @returns {'prev'|'next'|'openItem'|'cmdOpenItem'|'goParent'|'clearSelection'|null}
+ * @returns {'prev'|'next'|'up'|'down'|'openItem'|'cmdOpenItem'|'goParent'|'clearSelection'|null}
  */
 export function interpretExplorerKey(event) {
   const key = event?.key;
@@ -230,10 +292,16 @@ export function interpretExplorerKey(event) {
     return 'goParent';
   }
 
-  if (key === 'ArrowUp' || key === 'ArrowLeft') {
+  if (key === 'ArrowUp') {
+    return 'up';
+  }
+  if (key === 'ArrowDown') {
+    return 'down';
+  }
+  if (key === 'ArrowLeft') {
     return 'prev';
   }
-  if (key === 'ArrowDown' || key === 'ArrowRight') {
+  if (key === 'ArrowRight') {
     return 'next';
   }
 

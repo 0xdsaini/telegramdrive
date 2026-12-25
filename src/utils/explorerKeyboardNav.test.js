@@ -1,8 +1,10 @@
 import {
   buildExplorerGridItems,
   clampIndex,
+  countGridColumns,
   interpretExplorerKey,
   moveSelection,
+  moveSelectionInGrid,
   nextGridStreamableFileName,
   resolveSelectionAfterPathChange,
   selectionIndexAfterPathChange,
@@ -51,7 +53,7 @@ describe('interpretExplorerKey', () => {
   const evt = (overrides) => ({ key: '', metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...overrides });
 
   it('maps navigation keys', () => {
-    expect(interpretExplorerKey(evt({ key: 'ArrowDown' }))).toBe('next');
+    expect(interpretExplorerKey(evt({ key: 'ArrowDown' }))).toBe('down');
     expect(interpretExplorerKey(evt({ key: 'ArrowLeft' }))).toBe('prev');
     expect(interpretExplorerKey(evt({ key: 'Enter' }))).toBe('openItem');
     expect(interpretExplorerKey(evt({ key: 'Escape' }))).toBe('clearSelection');
@@ -168,5 +170,73 @@ describe('shouldClearExplorerGridSelection', () => {
     const btn = document.createElement('button');
     btn.className = 'upload-button';
     expect(shouldClearExplorerGridSelection(btn)).toBe(false);
+  });
+});
+
+describe('countGridColumns', () => {
+  it('counts items sharing the first row top', () => {
+    expect(countGridColumns([10, 10, 10, 200, 200])).toBe(3);
+  });
+
+  it('falls back to 1 column for empty or unknown layout', () => {
+    expect(countGridColumns([])).toBe(1);
+    expect(countGridColumns([null, null])).toBe(1);
+  });
+
+  it('tolerates sub-pixel differences', () => {
+    expect(countGridColumns([10, 10.4, 200])).toBe(2);
+  });
+});
+
+describe('moveSelectionInGrid', () => {
+  // 3 columns, 7 items:
+  //  0 1 2
+  //  3 4 5
+  //  6
+  it('moves up and down by a row', () => {
+    expect(moveSelectionInGrid('down', 0, 7, 3)).toBe(3);
+    expect(moveSelectionInGrid('down', 3, 7, 3)).toBe(6);
+    expect(moveSelectionInGrid('up', 4, 7, 3)).toBe(1);
+  });
+
+  it('down from a short last row jumps to the last item', () => {
+    expect(moveSelectionInGrid('down', 4, 7, 3)).toBe(6);
+    expect(moveSelectionInGrid('down', 5, 7, 3)).toBe(6);
+  });
+
+  it('stays put when there is no row in that direction', () => {
+    expect(moveSelectionInGrid('up', 1, 7, 3)).toBe(1);
+    expect(moveSelectionInGrid('down', 6, 7, 3)).toBe(6);
+  });
+
+  it('left and right stay linear across rows', () => {
+    expect(moveSelectionInGrid('next', 2, 7, 3)).toBe(3);
+    expect(moveSelectionInGrid('prev', 3, 7, 3)).toBe(2);
+    expect(moveSelectionInGrid('prev', 0, 7, 3)).toBe(0);
+    expect(moveSelectionInGrid('next', 6, 7, 3)).toBe(6);
+  });
+
+  it('with one column, up/down behave like prev/next', () => {
+    expect(moveSelectionInGrid('down', 2, 5, 1)).toBe(3);
+    expect(moveSelectionInGrid('up', 2, 5, 1)).toBe(1);
+  });
+
+  it('selects the first item when nothing is selected', () => {
+    expect(moveSelectionInGrid('down', null, 7, 3)).toBe(0);
+    expect(moveSelectionInGrid('up', null, 7, 3)).toBe(0);
+  });
+
+  it('returns null for an empty grid', () => {
+    expect(moveSelectionInGrid('down', 0, 0, 3)).toBe(null);
+  });
+});
+
+describe('interpretExplorerKey arrows', () => {
+  const evt = (key) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false });
+  it('maps up/down separately from left/right', () => {
+    expect(interpretExplorerKey(evt('ArrowUp'))).toBe('up');
+    expect(interpretExplorerKey(evt('ArrowDown'))).toBe('down');
+    expect(interpretExplorerKey(evt('ArrowLeft'))).toBe('prev');
+    expect(interpretExplorerKey(evt('ArrowRight'))).toBe('next');
   });
 });
