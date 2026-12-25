@@ -167,6 +167,10 @@ export function useExplorerKeyboardNav({
           return false;
         }
         if (item.type === 'folder') {
+          // Space is preview-only: it never opens folders (Enter does).
+          if (opts?.windowed) {
+            return false;
+          }
           onOpenFolder?.(item.name);
         } else {
           onOpenFile?.(item.name, opts);
