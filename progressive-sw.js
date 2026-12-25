@@ -378,6 +378,7 @@ class Stream {
   }
 
   preloadSize() {
+    if (this.info.preload === false) return 0;
     return this.usesTdlib() ? PRELOAD_SIZE_TDLIB : PRELOAD_SIZE;
   }
 
