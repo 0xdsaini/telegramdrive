@@ -7,7 +7,7 @@ import React, {
   useCallback,
 } from 'react';
 import './FileExplorer.css';
-import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink, FaTimes, FaSortAlphaDown } from 'react-icons/fa';
+import { FaFile, FaFileImage, FaFileAlt, FaFileCode, FaMusic, FaFolder, FaFolderPlus, FaTrash, FaArrowUp, FaPlus, FaUpload, FaHome, FaCheck, FaLink, FaTimes, FaSortAlphaDown, FaThLarge, FaThList } from 'react-icons/fa';
 import FileGridItem from './FileGridItem';
 import FolderGridItem from './FolderGridItem';
 import VideoPlayerModal from '../VideoPlayer/VideoPlayerModal';
@@ -178,7 +178,18 @@ const getFileIcon = (filename) => {
   return <FaFile />;
 };
 
+const VIEW_MODE_STORAGE_KEY = 'tg-drive-view-mode';
+
+function readStoredViewMode() {
+  try {
+    return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
+
 const FileExplorer = () => {
+  const [viewMode, setViewMode] = useState(readStoredViewMode);
   const [currentPath, setCurrentPath] = useState('/');
   const [currentFolder, setCurrentFolder] = useState(null);
   const fileInputRef = useRef(null);
@@ -1880,6 +1891,14 @@ const FileExplorer = () => {
   };
 
 
+  const folderIsEmpty = Boolean(
+    currentFolder &&
+      currentFolder.subfolders &&
+      currentFolder.subfolders.length === 0 &&
+      currentFolder.files &&
+      currentFolder.files.length === 0,
+  );
+
   return (
     <div className="file-explorer" ref={explorerRootRef}>
       <div className="file-explorer-nav">
@@ -1969,6 +1988,25 @@ const FileExplorer = () => {
             <FaSortAlphaDown /> Sort by name
           </button>
           
+          <button
+            type="button"
+            className="upload-button view-mode-button"
+            onClick={() => {
+              const next = viewMode === 'list' ? 'grid' : 'list';
+              setViewMode(next);
+              try {
+                window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next);
+              } catch {
+                /* ignore storage errors */
+              }
+            }}
+            aria-pressed={viewMode === 'list'}
+            title={viewMode === 'list' ? 'Switch to grid view' : 'Switch to list view'}
+          >
+            {viewMode === 'list' ? <FaThLarge /> : <FaThList />}
+            {viewMode === 'list' ? 'Grid view' : 'List view'}
+          </button>
+
           <UntrackedFilesToggle
             isPanelVisible={untrackedFilesState.isPanelVisible}
             count={untrackedFilesState.untrackedFiles.length}
@@ -2093,9 +2131,17 @@ const FileExplorer = () => {
           </div>
         )}
         
-        <div className="file-grid">
-          {currentFolder && currentFolder.subfolders && currentFolder.subfolders.length === 0 && 
-           currentFolder.files && currentFolder.files.length === 0 ? (
+        {viewMode === 'list' && !folderIsEmpty && (
+          <div className="file-list-head" aria-hidden>
+            <span className="file-list-head-thumb" />
+            <span className="file-list-head-name">Name</span>
+            <span className="file-list-head-type">Type</span>
+            <span className="file-list-head-menu" />
+          </div>
+        )}
+
+        <div className={`file-grid ${viewMode === 'list' ? 'file-grid--list' : ''}`}>
+          {folderIsEmpty ? (
             <div className={`empty-state ${isDragging ? 'drag-over' : ''}`}>
               <FaFolder style={{ fontSize: '48px', color: '#adb5bd', marginBottom: '16px' }} />
               <h3>This folder is empty</h3>

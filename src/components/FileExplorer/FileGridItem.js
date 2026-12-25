@@ -1,6 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FaDownload, FaTrash, FaEllipsisV, FaPlay, FaEdit } from 'react-icons/fa';
 
+function getFileTypeLabel(filename, isVideo, isStreamable) {
+  if (isVideo) return 'Video';
+  if (isStreamable) return 'Audio';
+  const dot = filename.lastIndexOf('.');
+  if (dot > 0 && dot < filename.length - 1) {
+    return filename.slice(dot + 1).toUpperCase();
+  }
+  return 'File';
+}
+
 function shouldLetBrowserNavigate(e) {
   return e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1;
 }
@@ -181,6 +191,7 @@ const FileGridItem = ({
       <span className="file-name" title={filename}>
         {filename}
       </span>
+      <span className="file-type">{getFileTypeLabel(filename, isVideo, isStreamable)}</span>
     </Root>
   );
 };

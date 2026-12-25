@@ -113,10 +113,13 @@ const FolderGridItem = ({
         )}
       </div>
 
-      <FaFolder style={{ fontSize: '42px', color: '#0088cc' }} />
+      <span className="folder-icon-slot">
+        <FaFolder aria-hidden />
+      </span>
       <span className="file-name" title={folderName}>
         {folderName}
       </span>
+      <span className="file-type">Folder</span>
     </div>
   );
 };
