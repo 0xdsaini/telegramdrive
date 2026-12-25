@@ -1016,8 +1016,17 @@ const VideoPlayerModal = ({
     return () => mq.removeEventListener('change', sync);
   }, [open]);
 
+  // Enter fullscreen/immersive once per open. Without this guard, a later
+  // change to enterPlaybackChrome (e.g. audioOnly resolving) re-requests
+  // fullscreen and re-locks orientation, which shows up as a double fullscreen on mobile.
+  const chromeEnteredForOpenRef = useRef(false);
   useLayoutEffect(() => {
-    if (!open) return undefined;
+    if (!open) {
+      chromeEnteredForOpenRef.current = false;
+      return undefined;
+    }
+    if (chromeEnteredForOpenRef.current) return undefined;
+    chromeEnteredForOpenRef.current = true;
     void enterPlaybackChrome();
     return undefined;
   }, [open, enterPlaybackChrome]);
