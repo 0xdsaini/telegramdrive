@@ -11,6 +11,7 @@ import {
   FaMusic,
   FaExternalLinkAlt,
 } from 'react-icons/fa';
+import { MaterialPlayIcon, MaterialPauseIcon } from './MaterialPlaybackIcons';
 import { toggleStreamInUse } from '../../utils/streamBridge';
 import {
   getAbsoluteStreamUrl,
@@ -82,7 +83,7 @@ const CONTROLS_HIDE_MS = 2800;
 const SEEK_STEP = 10;
 const DOUBLE_TAP_MS = 260;
 const SEEK_RIPPLE_MS = 520;
-const CENTER_FLASH_MS = 480;
+const CENTER_FLASH_MS = 600;
 const SEEK_STACK_MS = 650;
 const TOUCH_CLICK_GUARD_MS = 900;
 const TRANSPORT_LOCK_MS = 450;
@@ -306,16 +307,27 @@ const VideoPlayerModal = ({
     [bumpControlsVisible, subtitleVttText],
   );
 
+  const flashCenterTransport = useCallback((mode) => {
+    const id = Date.now();
+    setCenterFlash({ mode, id });
+    if (centerFlashTimerRef.current) clearTimeout(centerFlashTimerRef.current);
+    centerFlashTimerRef.current = window.setTimeout(() => {
+      setCenterFlash((prev) => (prev?.id === id ? null : prev));
+    }, CENTER_FLASH_MS);
+  }, []);
+
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
       video.play().catch(() => {});
+      flashCenterTransport('play');
     } else {
       video.pause();
+      flashCenterTransport('pause');
     }
     bumpControlsVisible();
-  }, [bumpControlsVisible]);
+  }, [bumpControlsVisible, flashCenterTransport]);
 
   const seekBy = useCallback(
     (delta) => {
@@ -379,17 +391,8 @@ const VideoPlayerModal = ({
     }, SEEK_RIPPLE_MS);
   }, []);
 
-  const flashCenterTransport = useCallback((mode) => {
-    const id = Date.now();
-    setCenterFlash({ mode, id });
-    if (centerFlashTimerRef.current) clearTimeout(centerFlashTimerRef.current);
-    centerFlashTimerRef.current = window.setTimeout(() => {
-      setCenterFlash((prev) => (prev?.id === id ? null : prev));
-    }, CENTER_FLASH_MS);
-  }, []);
-
   const toggleVideoTransport = useCallback(
-    (flashOnPause = false) => {
+    () => {
       if (Date.now() - transportLockRef.current < TRANSPORT_LOCK_MS) return null;
       transportLockRef.current = Date.now();
 
@@ -399,10 +402,11 @@ const VideoPlayerModal = ({
       if (wasPlaying) {
         video.pause();
         setIsPlaying(false);
-        if (flashOnPause) flashCenterTransport('pause');
+        flashCenterTransport('pause');
       } else {
         video.play().catch(() => {});
         setIsPlaying(true);
+        flashCenterTransport('play');
       }
       bumpControlsVisible();
       return wasPlaying ? 'pause' : 'play';
@@ -857,7 +861,7 @@ const VideoPlayerModal = ({
       if (zone === 'center' && controlsVisible && !startedPaused) {
         clearTapGesture();
         e.preventDefault();
-        toggleVideoTransport(true);
+        toggleVideoTransport();
         tapGestureRef.current.lastAt = now;
         tapGestureRef.current.lastSide = zone;
         return;
@@ -1754,38 +1758,17 @@ const VideoPlayerModal = ({
             </div>
           ) : null}
 
-          {!isPlaying && !isWaiting && !isPreparing && !lastVideoError ? (
-            <button
-              type="button"
-              className="yt-player-big-play"
-              onTouchStart={(e) => {
-                e.stopPropagation();
-                lastTouchAtRef.current = Date.now();
-              }}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                lastTouchAtRef.current = Date.now();
-                clearTapGesture();
-                toggleVideoTransport(false);
-              }}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (IS_COARSE_POINTER) return;
-                clearTapGesture();
-                toggleVideoTransport(false);
-              }}
-              aria-label="Play"
+          {centerFlash ? (
+            <div
+              className={`yt-player-center-flash yt-player-center-flash--${centerFlash.mode}`}
+              key={centerFlash.id}
+              aria-hidden
             >
-              <FaPlay />
-            </button>
-          ) : null}
-
-          {centerFlash?.mode === 'pause' ? (
-            <div className="yt-player-center-flash yt-player-center-flash--pause" key={centerFlash.id} aria-hidden>
-              <span className="yt-player-pause-bar" />
-              <span className="yt-player-pause-bar" />
+              {centerFlash.mode === 'play' ? (
+                <MaterialPlayIcon className="yt-player-center-flash-icon" />
+              ) : (
+                <MaterialPauseIcon className="yt-player-center-flash-icon" />
+              )}
             </div>
           ) : null}
 
@@ -1906,7 +1889,7 @@ const VideoPlayerModal = ({
                   if (!IS_COARSE_POINTER && Date.now() - lastTouchAtRef.current < TOUCH_CLICK_GUARD_MS) {
                     return;
                   }
-                  toggleVideoTransport(false);
+                  toggleVideoTransport();
                 }}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
               >

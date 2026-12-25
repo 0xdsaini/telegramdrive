@@ -429,30 +429,6 @@
   display: none;
 }
 
-.yt-player-big-play {
-  position: absolute;
-  width: 68px;
-  height: 68px;
-  border: none;
-  border-radius: 50%;
-  background: rgba(255, 0, 0, 0.92);
-  color: #fff;
-  font-size: 1.65rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-left: 5px;
-  cursor: pointer;
-  box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.35);
-  transition: transform 0.15s ease, background 0.15s ease;
-  z-index: 4;
-}
-
-.yt-player-big-play:hover {
-  background: #f03;
-  transform: scale(1.06);
-}
-
 .yt-player-center-flash {
   position: absolute;
   left: 50%;
@@ -460,44 +436,67 @@
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 5;
-  animation: yt-center-flash 0.42s ease-out forwards;
-}
-
-.yt-player-center-flash--pause {
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.52);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  box-shadow: 0 0 0 5px rgba(0, 0, 0, 0.25);
+  animation: yt-center-flash 0.6s cubic-bezier(0.25, 0.6, 0.4, 1) forwards;
 }
 
-.yt-player-pause-bar {
-  width: 8px;
-  height: 30px;
-  border-radius: 2px;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+.yt-player-center-flash-icon {
+  height: 102px;
+  width: 68px;
+}
+
+.yt-player-center-flash--pause .yt-player-center-flash-icon {
+  width: 70px;
 }
 
 @keyframes yt-center-flash {
   0% {
     opacity: 0;
     transform: translate(-50%, -50%) scale(0.85);
+    filter: blur(0);
   }
-  18% {
+  10% {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
-  }
-  75% {
-    opacity: 1;
+    filter: blur(0);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(1.08);
+    transform: translate(-50%, -50%) scale(3.2);
+    filter: blur(6px);
+  }
+}
+
+/* Pause: reverse of play. Comes in from faded/huge, settles on screen,
+   holds briefly, then hides instantly. */
+.yt-player-center-flash--pause {
+  animation: yt-center-flash-pause 0.6s forwards;
+}
+
+@keyframes yt-center-flash-pause {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3.2);
+    filter: blur(6px);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  42% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    filter: blur(0);
+  }
+  83% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    filter: blur(0);
+  }
+  84%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+    filter: blur(0);
   }
 }
 
@@ -939,13 +938,6 @@
 
   .yt-player-volume:hover .yt-player-volume-slider {
     width: 56px;
-  }
-
-  .yt-player-big-play {
-    width: 76px;
-    height: 76px;
-    font-size: 1.85rem;
-    padding-left: 6px;
   }
 
   .yt-player-volume--desktop {
