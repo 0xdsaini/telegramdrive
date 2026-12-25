@@ -1,6 +1,6 @@
 {
   "files": {
-    "main.js": "/telegramdrive/static/js/main.a042c56a.js",
+    "main.js": "/telegramdrive/static/js/main.a4f200f3.js",
     "static/css/546.018b489d.chunk.css": "/telegramdrive/static/css/546.018b489d.chunk.css",
     "static/js/546.cf415035.chunk.js": "/telegramdrive/static/js/546.cf415035.chunk.js",
     "static/css/916.61e0df06.chunk.css": "/telegramdrive/static/css/916.61e0df06.chunk.css",
@@ -11,10 +11,10 @@
     "static/js/360.355456e2.chunk.js": "/telegramdrive/static/js/360.355456e2.chunk.js",
     "static/js/129.d1a8307f.chunk.js": "/telegramdrive/static/js/129.d1a8307f.chunk.js",
     "static/css/112.8fb5f74a.chunk.css": "/telegramdrive/static/css/112.8fb5f74a.chunk.css",
-    "static/js/112.96bb0cba.chunk.js": "/telegramdrive/static/js/112.96bb0cba.chunk.js",
+    "static/js/112.239a2b29.chunk.js": "/telegramdrive/static/js/112.239a2b29.chunk.js",
     "index.html": "/telegramdrive/index.html",
     "static/media/GramSafeLogo.svg": "/telegramdrive/static/media/GramSafeLogo.ef515d79252a087ef623e9be95e97325.svg",
-    "main.a042c56a.js.map": "/telegramdrive/static/js/main.a042c56a.js.map",
+    "main.a4f200f3.js.map": "/telegramdrive/static/js/main.a4f200f3.js.map",
     "546.018b489d.chunk.css.map": "/telegramdrive/static/css/546.018b489d.chunk.css.map",
     "546.cf415035.chunk.js.map": "/telegramdrive/static/js/546.cf415035.chunk.js.map",
     "916.61e0df06.chunk.css.map": "/telegramdrive/static/css/916.61e0df06.chunk.css.map",
@@ -25,9 +25,9 @@
     "360.355456e2.chunk.js.map": "/telegramdrive/static/js/360.355456e2.chunk.js.map",
     "129.d1a8307f.chunk.js.map": "/telegramdrive/static/js/129.d1a8307f.chunk.js.map",
     "112.8fb5f74a.chunk.css.map": "/telegramdrive/static/css/112.8fb5f74a.chunk.css.map",
-    "112.96bb0cba.chunk.js.map": "/telegramdrive/static/js/112.96bb0cba.chunk.js.map"
+    "112.239a2b29.chunk.js.map": "/telegramdrive/static/js/112.239a2b29.chunk.js.map"
   },
   "entrypoints": [
-    "static/js/main.a042c56a.js"
+    "static/js/main.a4f200f3.js"
   ]
 }
