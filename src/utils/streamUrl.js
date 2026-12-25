@@ -4,7 +4,7 @@ import { streamDebug } from './streamDebug';
 /**
  * Same URL shape as Telegram Web K: `stream/{encodeURIComponent(JSON.stringify(info))}`.
  */
-export function getStreamUrl({ fileId, size, mimeType, fileName, messageId, chatId }) {
+export function getStreamUrl({ fileId, size, mimeType, fileName, messageId, chatId, preload = true }) {
   const info = {
     fileId,
     size,
@@ -13,6 +13,8 @@ export function getStreamUrl({ fileId, size, mimeType, fileName, messageId, chat
     backend: 'mtproto',
     messageId,
     chatId,
+    // false = service worker must not read ahead of the requested range.
+    preload,
   };
   const encoded = encodeURIComponent(JSON.stringify(info));
   const url = `${getAppOriginPathPrefix()}/stream/${encoded}`;

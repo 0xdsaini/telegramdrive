@@ -32,6 +32,8 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
   const layerRefA = useRef(null);
   const layerRefB = useRef(null);
   const [front, setFront] = useState(0);
+  // A layer is shown only after it has actually played a frame; until then the thumbnail stays.
+  const [visible, setVisible] = useState([false, false]);
 
   useEffect(() => {
     if (!telegramClient || !chatId || !messageId || !fileName) {
@@ -60,6 +62,10 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
       }
     };
     const onReady = [() => readyCheck(0), () => readyCheck(1)];
+    const onPlaying = [0, 1].map((i) => () => {
+      if (disposed) return;
+      setVisible((v) => (v[i] ? v : v.map((x, j) => (j === i ? true : x))));
+    });
 
     const onMetadata = () => {
       if (disposed || windows.length) return;
@@ -122,6 +128,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
       layer.addEventListener('canplay', onReady[i]);
       layer.addEventListener('canplaythrough', onReady[i]);
       layer.addEventListener('seeked', onReady[i]);
+      layer.addEventListener('playing', onPlaying[i]);
     });
     layers[0].addEventListener('loadedmetadata', onMetadata);
 
@@ -138,6 +145,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
           fileName,
           messageId,
           chatId,
+          preload: false,
         });
         toggleStreamInUse(streamUrl, true);
         // Only layer A opens a stream here; layer B opens its own once A is playing.
@@ -159,6 +167,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
         layer.removeEventListener('canplay', onReady[i]);
         layer.removeEventListener('canplaythrough', onReady[i]);
         layer.removeEventListener('seeked', onReady[i]);
+        layer.removeEventListener('playing', onPlaying[i]);
         layer.pause();
         layer.removeAttribute('src');
         layer.load();
@@ -177,7 +186,13 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
   }, [telegramClient, chatId, messageId, fileName]);
 
   const layerClass = (i) =>
-    `video-hover-clip ${front === i ? 'video-hover-clip--active' : ''}`;
+    [
+      'video-hover-clip',
+      visible[i] ? 'video-hover-clip--visible' : '',
+      front === i ? 'video-hover-clip--front' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
 
   return (
     <>

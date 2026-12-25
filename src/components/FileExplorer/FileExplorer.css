@@ -307,6 +307,7 @@
   border-radius: 0.35rem;
 }
 
+/* Clip layers sit over the thumbnail. No fades: the front layer simply takes over. */
 .video-hover-clip {
   position: absolute;
   inset: 0;
@@ -316,13 +317,14 @@
   opacity: 0;
   z-index: 1;
   pointer-events: none;
-  background: #000;
-  transition: opacity 0.2s ease;
+  background: transparent;
 }
 
-/* Stacked clip layers: the front one is visible, the back one is preloaded behind it. */
-.video-hover-clip--active {
+.video-hover-clip--visible {
   opacity: 1;
+}
+
+.video-hover-clip--front {
   z-index: 2;
 }
 
