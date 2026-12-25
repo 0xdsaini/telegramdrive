@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaPlay } from 'react-icons/fa';
 import { resolveVideoPoster } from '../../utils/videoThumbnailResolver';
 import { captureVideoPosterFromStream } from '../../utils/captureVideoPosterFromStream';
@@ -9,6 +9,10 @@ import {
   RESUME_UPDATED_EVENT,
   readResumeEntry,
 } from '../../utils/videoResumePosition';
+import {
+  RESUME_FRAME_UPDATED_EVENT,
+  getResumeFrame,
+} from '../../utils/resumeFrameStore';
 
 function scheduleBackgroundWork(fn) {
   if (typeof requestIdleCallback === 'function') {
@@ -44,6 +48,44 @@ const VideoPosterTile = ({
   const [visible, setVisible] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
   const [resume, setResume] = useState(() => readResumeEntry(chatId, messageId));
+  const [hovered, setHovered] = useState(false);
+  const [resumeFrameUrl, setResumeFrameUrl] = useState(null);
+  const resumeFrameUrlRef = useRef(null);
+  const resumeFrameLoadRef = useRef(0);
+
+  const clearResumeFrame = useCallback(() => {
+    resumeFrameLoadRef.current += 1;
+    if (resumeFrameUrlRef.current) {
+      URL.revokeObjectURL(resumeFrameUrlRef.current);
+      resumeFrameUrlRef.current = null;
+    }
+    setResumeFrameUrl(null);
+  }, []);
+
+  useEffect(() => {
+    const onFrameUpdated = (event) => {
+      if (event?.detail?.chatId === chatId && event?.detail?.messageId === messageId) {
+        clearResumeFrame();
+      }
+    };
+    window.addEventListener(RESUME_FRAME_UPDATED_EVENT, onFrameUpdated);
+    return () => {
+      window.removeEventListener(RESUME_FRAME_UPDATED_EVENT, onFrameUpdated);
+      clearResumeFrame();
+    };
+  }, [chatId, messageId, clearResumeFrame]);
+
+  const handleMouseEnter = () => {
+    setHovered(true);
+    if (resumeFrameUrlRef.current || !readResumeEntry(chatId, messageId)) return;
+    const token = resumeFrameLoadRef.current;
+    getResumeFrame(chatId, messageId).then((blob) => {
+      if (!blob || token !== resumeFrameLoadRef.current) return;
+      const url = URL.createObjectURL(blob);
+      resumeFrameUrlRef.current = url;
+      setResumeFrameUrl(url);
+    });
+  };
 
   useEffect(() => {
     setResume(readResumeEntry(chatId, messageId));
@@ -217,11 +259,20 @@ const VideoPosterTile = ({
   return (
     <div
       ref={rootRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={() => setHovered(false)}
       className={`video-poster-tile ${compact ? 'video-poster-tile--compact' : ''} ${
         interactive ? 'video-poster-tile--interactive' : ''
       } ${className}`}
     >
-      {posterUrl ? (
+      {hovered && resumeFrameUrl ? (
+        <img
+          src={resumeFrameUrl}
+          alt=""
+          className="video-poster-image video-poster-image--resume"
+          draggable={false}
+        />
+      ) : posterUrl ? (
         <img src={posterUrl} alt="" className="video-poster-image" draggable={false} />
       ) : (
         <div

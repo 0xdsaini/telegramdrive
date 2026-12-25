@@ -47,6 +47,9 @@ import {
   readResumePosition,
   saveResumePosition,
 } from '../../utils/videoResumePosition';
+import { captureFrameFromVideo, isFrameMostlyBlack } from '../../utils/videoPosterCanvas';
+import { saveResumeFrame } from '../../utils/resumeFrameStore';
+import { readResumeEntry } from '../../utils/videoResumePosition';
 import VideoSubtitleOverlay from './VideoSubtitleOverlay';
 import './VideoPlayerModal.css';
 
@@ -1178,6 +1181,22 @@ const VideoPlayerModal = ({
     const resumeChatId = playMediaChatId ?? resumeInfo?.chatId;
     const resumeMessageId = playMediaMessageId ?? resumeInfo?.messageId;
     let lastResumeSaveAt = 0;
+    // Keep a local frame of where the user left off (shown on folder hover).
+    const captureResumeFrameOnLeave = () => {
+      if (resumeChatId == null || resumeMessageId == null) return;
+      if (video.readyState < 2 || video.seeking) return;
+      const t = video.currentTime;
+      const entry = readResumeEntry(resumeChatId, resumeMessageId);
+      if (!entry || Math.abs(entry.t - t) > 1) return;
+      try {
+        if (isFrameMostlyBlack(video)) return;
+      } catch {
+        return;
+      }
+      captureFrameFromVideo(video, 320, 0.75).then((blob) => {
+        if (blob) saveResumeFrame(resumeChatId, resumeMessageId, blob, t);
+      });
+    };
     const saveResumeIfReady = () => {
       if (resumeChatId == null || resumeMessageId == null) return;
       if (video.readyState < 1 || video.seeking || !Number.isFinite(video.duration)) return;
@@ -1382,6 +1401,7 @@ const VideoPlayerModal = ({
       video.removeEventListener('timeupdate', onTimeUpdate);
       window.removeEventListener('pagehide', saveResumeIfReady);
       saveResumeIfReady();
+      captureResumeFrameOnLeave();
       if (audioTrackList?.removeEventListener) {
         audioTrackList.removeEventListener('change', onAudioTracksChanged);
         audioTrackList.removeEventListener('addtrack', onAudioTracksChanged);

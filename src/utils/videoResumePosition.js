@@ -1,3 +1,5 @@
+import { deleteResumeFrame } from './resumeFrameStore';
+
 const STORAGE_PREFIX = 'td-video-resume:';
 const EXPIRY_MS = 3 * 24 * 60 * 60 * 1000;
 /** Don't bother remembering positions this close to the start. */
@@ -49,6 +51,7 @@ export function saveResumePosition(chatId, messageId, seconds, duration) {
       Number.isFinite(duration) && duration > 0 && seconds >= duration - FINISHED_TAIL_SEC;
     if (seconds < MIN_SAVE_SEC || finished) {
       localStorage.removeItem(storageKey(chatId, messageId));
+      deleteResumeFrame(chatId, messageId);
     } else {
       localStorage.setItem(
         storageKey(chatId, messageId),
