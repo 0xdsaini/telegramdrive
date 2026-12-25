@@ -1205,6 +1205,12 @@
   z-index: 10;
 }
 
+/* Switching view mode should snap, not animate card -> row. */
+.file-grid--no-anim,
+.file-grid--no-anim * {
+  transition: none !important;
+}
+
 .view-mode-button[aria-pressed='true'] {
   background-color: #6c757d;
   box-shadow: 0 2px 4px rgba(108, 117, 125, 0.2);

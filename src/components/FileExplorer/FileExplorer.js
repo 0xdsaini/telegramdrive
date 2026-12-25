@@ -190,6 +190,8 @@ function readStoredViewMode() {
 
 const FileExplorer = () => {
   const [viewMode, setViewMode] = useState(readStoredViewMode);
+  // True for one short tick after a view switch so cards snap instead of animating.
+  const [viewSwitching, setViewSwitching] = useState(false);
   const [currentPath, setCurrentPath] = useState('/');
   const [currentFolder, setCurrentFolder] = useState(null);
   const fileInputRef = useRef(null);
@@ -300,6 +302,12 @@ const FileExplorer = () => {
       window.removeEventListener('orientationchange', onOrientation);
     };
   }, [streamPlayer.open, restoreExplorerScroll]);
+
+  useEffect(() => {
+    if (!viewSwitching) return undefined;
+    const id = window.setTimeout(() => setViewSwitching(false), 60);
+    return () => window.clearTimeout(id);
+  }, [viewSwitching]);
 
   useEffect(() => {
     const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -1993,6 +2001,7 @@ const FileExplorer = () => {
             className="upload-button view-mode-button"
             onClick={() => {
               const next = viewMode === 'list' ? 'grid' : 'list';
+              setViewSwitching(true);
               setViewMode(next);
               try {
                 window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next);
@@ -2140,7 +2149,7 @@ const FileExplorer = () => {
           </div>
         )}
 
-        <div className={`file-grid ${viewMode === 'list' ? 'file-grid--list' : ''}`}>
+        <div className={`file-grid ${viewMode === 'list' ? 'file-grid--list' : ''} ${viewSwitching ? 'file-grid--no-anim' : ''}`}>
           {folderIsEmpty ? (
             <div className={`empty-state ${isDragging ? 'drag-over' : ''}`}>
               <FaFolder style={{ fontSize: '48px', color: '#adb5bd', marginBottom: '16px' }} />
