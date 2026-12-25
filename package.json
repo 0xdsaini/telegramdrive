@@ -9,6 +9,7 @@
     "@testing-library/react": "^16.2.0",
     "@testing-library/user-event": "^13.5.0",
     "buffer": "^6.0.3",
+    "mp4box": "^2.0.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -62,5 +63,10 @@
     "url-browserify": "^2.0.0",
     "util": "^0.12.5",
     "vm-browserify": "^1.1.2"
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^mp4box$": "<rootDir>/node_modules/mp4box/dist/mp4box.all.cjs"
+    }
   }
 }

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaPlay } from 'react-icons/fa';
+import HoverClipPlayer from './HoverClipPlayer';
 import { resolveVideoPoster } from '../../utils/videoThumbnailResolver';
 import { captureVideoPosterFromStream } from '../../utils/captureVideoPosterFromStream';
 import { subscribePlaybackIdle } from '../../utils/streamBridge';
@@ -284,6 +285,14 @@ const VideoPosterTile = ({
             <FaPlay className="video-poster-placeholder-icon" />
           )}
         </div>
+      )}
+      {hovered && interactive && !compact && (
+        <HoverClipPlayer
+          telegramClient={telegramClient}
+          chatId={chatId}
+          messageId={messageId}
+          fileName={fileName}
+        />
       )}
       {durationLabel && <span className="video-duration-badge">{durationLabel}</span>}
       {resumeFraction > 0 && (
