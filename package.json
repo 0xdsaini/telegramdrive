@@ -63,10 +63,5 @@
     "url-browserify": "^2.0.0",
     "util": "^0.12.5",
     "vm-browserify": "^1.1.2"
-  },
-  "jest": {
-    "moduleNameMapper": {
-      "^mp4box$": "<rootDir>/node_modules/mp4box/dist/mp4box.all.cjs"
-    }
   }
 }

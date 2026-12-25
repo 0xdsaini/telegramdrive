@@ -1,90 +1,189 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getHoverClipPackUrl, ClipPackAbortedError } from '../../utils/hoverClipPack';
-import { streamDebugError } from '../../utils/streamDebug';
+import { resolveTelegramFile } from '../../utils/telegramFileResolver';
+import { getStreamUrl } from '../../utils/streamUrl';
+import { mimeTypeFromFileName } from '../../utils/mimeTypes';
+import { prepareForStreaming, toggleStreamInUse } from '../../utils/streamBridge';
+import { streamDebug, streamDebugError } from '../../utils/streamDebug';
+import {
+  getHoverClipWindows,
+  nextHoverClipIndex,
+} from '../../utils/hoverClipSchedule';
 
 const HOVER_INTENT_MS = 300;
-// Only one preview may load at a time; starting a new one aborts the previous.
+const HAVE_FUTURE_DATA = 3;
+const END_TOLERANCE_SEC = 0.05;
+const END_POLL_MS = 50;
+
+// Only one preview may run at a time; starting a new one stops the previous.
 let stopActivePreview = null;
 
 /**
- * Loops a 4-clip pack (20%/40%/60%/80% windows, 3 s each) over a grid tile while
- * hovered. The pack is one continuous MP4, so clips play back to back with no seeks.
- * Mounted only while hovered; unmounting aborts any load and stops playback.
+ * Hover preview: plays 3 s clips at 20/40/60/80% of the video, one after another.
+ *
+ * Two stacked <video> layers share one stream URL:
+ *  - the front layer plays clip N (visible);
+ *  - the back layer is seeked to clip N+1 and paused behind it (hidden, ready).
+ * When clip N ends the layers swap: the back layer starts at once, and the finished
+ * layer is re-seeked to clip N+2 behind it. No container is built and no pack is
+ * cached. Byte reads go through the stream service worker (warm client, chunk cache).
+ * Mounted only while hovered; unmounting stops everything.
  */
 const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
-  const videoRef = useRef(null);
-  const [ready, setReady] = useState(false);
+  const layerRefA = useRef(null);
+  const layerRefB = useRef(null);
+  const [front, setFront] = useState(0);
 
   useEffect(() => {
     if (!telegramClient || !chatId || !messageId || !fileName) {
       return undefined;
     }
-    const video = videoRef.current;
-    if (!video) return undefined;
+    const layers = [layerRefA.current, layerRefB.current];
+    if (!layers[0] || !layers[1]) return undefined;
 
-    const controller = new AbortController();
-    let objectUrl = null;
+    let disposed = false;
+    let streamUrl = null;
+    let windows = [];
+    let frontIndex = 0; // layer currently visible
+    let clipIndex = 0; // clip currently playing on the front layer
+    let pendingPlay = null; // layer index to start as soon as its clip is buffered
+    const layerReady = [false, false];
+    let endTimer = null;
+    let startTimer = null;
 
-    const onPlaying = () => setReady(true);
-    video.addEventListener('playing', onPlaying);
+    const readyCheck = (i) => {
+      const layer = layers[i];
+      if (disposed || !layer || layer.seeking || layer.readyState < HAVE_FUTURE_DATA) return;
+      layerReady[i] = true;
+      if (pendingPlay === i) {
+        pendingPlay = null;
+        playClip(i);
+      }
+    };
+    const onReady = [() => readyCheck(0), () => readyCheck(1)];
 
-    const startTimer = setTimeout(async () => {
+    const onMetadata = () => {
+      if (disposed || windows.length) return;
+      windows = getHoverClipWindows(layers[0].duration);
+      if (windows.length === 0) return;
+      pendingPlay = 0;
+      prepareLayer(0, 0);
+    };
+
+    /** Seek a hidden layer to a clip start. Same URL, so no new stream is opened. */
+    const prepareLayer = (i, clip) => {
+      const layer = layers[i];
+      layerReady[i] = false;
+      if (layer.getAttribute('src') !== streamUrl) {
+        layer.src = streamUrl;
+        layer.preload = 'auto';
+      }
+      layer.currentTime = windows[clip].start;
+    };
+
+    /** Start the front layer (its clip is buffered) and warm the clip after it behind. */
+    const playClip = (i) => {
+      if (disposed) return;
+      frontIndex = i;
+      setFront(i);
+      layers[i].play().catch(() => {});
+      streamDebug('hover-clip', 'playing clip', { messageId, clip: clipIndex });
+      prepareLayer(1 - i, nextHoverClipIndex(clipIndex, windows.length));
+    };
+
+    /** Front layer reached its clip end: swap to the back layer. */
+    const advance = () => {
+      const finished = frontIndex;
+      const nextLayer = 1 - finished;
+      layers[finished].pause();
+      clipIndex = nextHoverClipIndex(clipIndex, windows.length);
+      frontIndex = nextLayer;
+      setFront(nextLayer);
+      if (layerReady[nextLayer]) {
+        playClip(nextLayer);
+      } else {
+        // Not buffered yet: wait on it, then start.
+        pendingPlay = nextLayer;
+      }
+    };
+
+    const tick = () => {
+      if (disposed || windows.length === 0 || pendingPlay !== null) return;
+      const layer = layers[frontIndex];
+      if (layer.paused) return;
+      const end = windows[clipIndex].end;
+      if (layer.currentTime >= end - END_TOLERANCE_SEC || layer.ended) {
+        advance();
+      }
+    };
+
+    layers.forEach((layer, i) => {
+      layer.muted = true;
+      layer.loop = false;
+      layer.addEventListener('canplay', onReady[i]);
+      layer.addEventListener('canplaythrough', onReady[i]);
+      layer.addEventListener('seeked', onReady[i]);
+    });
+    layers[0].addEventListener('loadedmetadata', onMetadata);
+
+    startTimer = setTimeout(async () => {
       try {
-        const url = await getHoverClipPackUrl({
-          telegramClient,
-          chatId,
-          messageId,
+        const resolved = await resolveTelegramFile(telegramClient, chatId, fileName, messageId);
+        if (disposed) return;
+        await prepareForStreaming(telegramClient, { force: false, allowReload: false });
+        if (disposed) return;
+        streamUrl = getStreamUrl({
+          fileId: resolved.fileId,
+          size: resolved.size,
+          mimeType: mimeTypeFromFileName(fileName),
           fileName,
-          signal: controller.signal,
+          messageId,
+          chatId,
         });
-        if (controller.signal.aborted) {
-          if (url) URL.revokeObjectURL(url);
-          return;
-        }
-        if (!url) return;
-        objectUrl = url;
-        video.muted = true;
-        video.loop = true;
-        video.src = url;
-        video.play().catch(() => {});
+        toggleStreamInUse(streamUrl, true);
+        // Only layer A opens a stream here; layer B opens its own once A is playing.
+        layers[0].src = streamUrl;
+        layers[0].preload = 'auto';
+        endTimer = setInterval(tick, END_POLL_MS);
       } catch (error) {
-        // Preview is best-effort; the poster stays visible. Aborts are expected on mouse-leave.
-        if (!(error instanceof ClipPackAbortedError)) {
-          streamDebugError('hover-clip', 'preview failed', error);
-        }
+        // Best-effort: the poster stays visible.
+        if (!disposed) streamDebugError('hover-clip', 'preview failed', error);
       }
     }, HOVER_INTENT_MS);
 
     const stop = () => {
-      controller.abort();
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-        objectUrl = null;
-      }
+      if (disposed) return;
+      disposed = true;
+      clearTimeout(startTimer);
+      if (endTimer) clearInterval(endTimer);
+      layers.forEach((layer, i) => {
+        layer.removeEventListener('canplay', onReady[i]);
+        layer.removeEventListener('canplaythrough', onReady[i]);
+        layer.removeEventListener('seeked', onReady[i]);
+        layer.pause();
+        layer.removeAttribute('src');
+        layer.load();
+      });
+      layers[0].removeEventListener('loadedmetadata', onMetadata);
+      if (streamUrl) toggleStreamInUse(streamUrl, false);
     };
+
     if (stopActivePreview) stopActivePreview();
     stopActivePreview = stop;
 
     return () => {
-      clearTimeout(startTimer);
-      video.removeEventListener('playing', onPlaying);
       if (stopActivePreview === stop) stopActivePreview = null;
       stop();
     };
   }, [telegramClient, chatId, messageId, fileName]);
 
+  const layerClass = (i) =>
+    `video-hover-clip ${front === i ? 'video-hover-clip--active' : ''}`;
+
   return (
-    <video
-      ref={videoRef}
-      className={`video-hover-clip ${ready ? 'video-hover-clip--ready' : ''}`}
-      muted
-      playsInline
-      preload="auto"
-      aria-hidden
-    />
+    <>
+      <video ref={layerRefA} className={layerClass(0)} muted playsInline preload="none" aria-hidden />
+      <video ref={layerRefB} className={layerClass(1)} muted playsInline preload="none" aria-hidden />
+    </>
   );
 };
 

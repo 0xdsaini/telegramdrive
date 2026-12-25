@@ -314,13 +314,16 @@
   height: 100%;
   object-fit: cover;
   opacity: 0;
+  z-index: 1;
   pointer-events: none;
   background: #000;
   transition: opacity 0.2s ease;
 }
 
-.video-hover-clip--ready {
+/* Stacked clip layers: the front one is visible, the back one is preloaded behind it. */
+.video-hover-clip--active {
   opacity: 1;
+  z-index: 2;
 }
 
 .video-poster-image {
