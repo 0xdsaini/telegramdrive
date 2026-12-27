@@ -4,7 +4,8 @@ import {
   createCaptionClock,
   fedTimeToVideoTime,
   recordFedChunk,
-  resultToCaptionCue,
+  resultToCaptionCues,
+  wrapCaptionText,
 } from './autoCaptionTimeline';
 
 describe('autoCaptionTimeline', () => {
@@ -25,12 +26,11 @@ describe('autoCaptionTimeline', () => {
     expect(fedTimeToVideoTime(clock, -1)).toBeNull();
   });
 
-  it('builds a cue from word timestamps', () => {
+  it('builds a phrase cue from word timestamps', () => {
     const clock = createCaptionClock();
     recordFedChunk(clock, 3);
-    const cue = resultToCaptionCue(
+    const cues = resultToCaptionCues(
       {
-        text: ' hello world ',
         result: [
           { word: 'hello', start: 0.2, end: 0.6 },
           { word: 'world', start: 0.7, end: 1.1 },
@@ -38,16 +38,69 @@ describe('autoCaptionTimeline', () => {
       },
       clock,
     );
-    expect(cue.text).toBe('hello world');
-    expect(cue.start).toBeCloseTo(3.2);
-    expect(cue.end).toBeCloseTo(4.1);
+    expect(cues).toHaveLength(1);
+    expect(cues[0].text).toBe('hello world');
+    expect(cues[0].start).toBeCloseTo(3.2);
+    expect(cues[0].end).toBeCloseTo(4.1);
+  });
+
+  it('splits continuous speech into phrases at pauses', () => {
+    const clock = createCaptionClock();
+    recordFedChunk(clock, 0);
+    const cues = resultToCaptionCues(
+      {
+        result: [
+          { word: 'one', start: 0, end: 0.3 },
+          { word: 'two', start: 0.35, end: 0.6 },
+          { word: 'three', start: 2.0, end: 2.4 }, // 1.4s pause
+        ],
+      },
+      clock,
+    );
+    expect(cues.map((c) => c.text)).toEqual(['one two', 'three']);
+  });
+
+  it('caps phrase duration while speech continues', () => {
+    const clock = createCaptionClock();
+    recordFedChunk(clock, 0);
+    const words = Array.from({ length: 20 }, (_, i) => ({
+      word: 'w',
+      start: i * 0.5,
+      end: i * 0.5 + 0.4,
+    }));
+    const cues = resultToCaptionCues({ result: words }, clock);
+    expect(cues.length).toBeGreaterThan(1);
+    cues.forEach((c) => expect(c.end - c.start).toBeLessThanOrEqual(4.2));
+  });
+
+  it('keeps each cue within two lines', () => {
+    const clock = createCaptionClock();
+    recordFedChunk(clock, 0);
+    const words = Array.from({ length: 30 }, (_, i) => ({
+      word: 'abcdefg',
+      start: i * 0.2,
+      end: i * 0.2 + 0.15,
+    }));
+    const cues = resultToCaptionCues({ result: words }, clock);
+    cues.forEach((c) => {
+      const lines = c.text.split('\n');
+      expect(lines.length).toBeLessThanOrEqual(2);
+      lines.forEach((l) => expect(l.length).toBeLessThanOrEqual(38));
+    });
+  });
+
+  it('wraps long text into two balanced lines', () => {
+    expect(wrapCaptionText('short line')).toBe('short line');
+    expect(wrapCaptionText('aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp qqqq', 40)).toBeNull();
+    expect(wrapCaptionText('aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp', 40))
+      .toMatch(/^[^\n]+\n[^\n]+$/);
   });
 
   it('ignores empty results', () => {
     const clock = createCaptionClock();
     recordFedChunk(clock, 0);
-    expect(resultToCaptionCue({ text: '', result: [] }, clock)).toBeNull();
-    expect(resultToCaptionCue(undefined, clock)).toBeNull();
+    expect(resultToCaptionCues({ result: [] }, clock)).toEqual([]);
+    expect(resultToCaptionCues(undefined, clock)).toEqual([]);
   });
 });
 

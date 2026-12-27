@@ -2,7 +2,7 @@ import {
   advanceFedClock,
   createCaptionClock,
   recordFedChunk,
-  resultToCaptionCue,
+  resultToCaptionCues,
 } from './autoCaptionTimeline';
 
 const RECOGNIZER_SAMPLE_RATE = 16000;
@@ -67,8 +67,7 @@ export function startCaptionRecognition({ video, model, onCue, onPartial = () =>
 
   recognizer.on('result', (message) => {
     if (stopped) return;
-    const cue = resultToCaptionCue(message?.result, clock);
-    if (cue) onCue(cue);
+    for (const cue of resultToCaptionCues(message?.result, clock)) onCue(cue);
   });
   recognizer.on('partialresult', (message) => {
     if (stopped) return;

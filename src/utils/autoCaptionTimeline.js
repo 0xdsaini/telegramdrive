@@ -41,20 +41,88 @@ export function fedTimeToVideoTime(clock, fedTime) {
   const anchor = anchors[lo];
   return anchor.video + (fedTime - anchor.fed);
 }
+/** Longest caption line, in characters. Keeps each line readable on phones. */
+export const CAPTION_LINE_MAX_CHARS = 38;
+/** A silence longer than this ends the current phrase (Vosk gives no punctuation). */
+export const CAPTION_PHRASE_PAUSE_SECONDS = 0.6;
+/** A phrase never stays on screen longer than this while speech continues. */
+export const CAPTION_CUE_MAX_SECONDS = 4;
 
 /**
- * Turns a Vosk final result into a timed cue.
- * @returns {{start:number,end:number,text:string}|null}
+ * Breaks text into at most two lines at the space that keeps the longer line
+ * shortest. Returns null when no split keeps both lines within `lineMaxChars`.
  */
-export function resultToCaptionCue(result, clock) {
-  const text = typeof result?.text === 'string' ? result.text.trim() : '';
+export function wrapCaptionText(text, lineMaxChars = CAPTION_LINE_MAX_CHARS) {
+  if (text.length <= lineMaxChars) return text;
+  let best = -1;
+  let bestLongest = Infinity;
+  for (let i = text.indexOf(' '); i !== -1; i = text.indexOf(' ', i + 1)) {
+    const longest = Math.max(i, text.length - i - 1);
+    if (longest < bestLongest) {
+      best = i;
+      bestLongest = longest;
+    }
+  }
+  if (best === -1 || bestLongest > lineMaxChars) return null;
+  return `${text.slice(0, best)}\n${text.slice(best + 1)}`;
+}
+
+/**
+ * Turns a Vosk final result into timed phrase cues.
+ *
+ * A final result can be a long run of speech with no punctuation. Words are
+ * split into phrases at pauses, at a max on-screen duration, and at a max
+ * length (two lines). Each phrase is timed from its own first and last word.
+ *
+ * @returns {Array<{start:number,end:number,text:string}>}
+ */
+export function resultToCaptionCues(
+  result,
+  clock,
+  {
+    lineMaxChars = CAPTION_LINE_MAX_CHARS,
+    pauseSeconds = CAPTION_PHRASE_PAUSE_SECONDS,
+    maxSeconds = CAPTION_CUE_MAX_SECONDS,
+  } = {},
+) {
   const words = Array.isArray(result?.result) ? result.result : [];
-  if (!text || !words.length) return null;
+  const groups = [];
+  let current = null;
 
-  const start = fedTimeToVideoTime(clock, words[0].start);
-  const end = fedTimeToVideoTime(clock, words[words.length - 1].end);
-  if (start == null || end == null) return null;
+  for (const word of words) {
+    const text = typeof word?.word === 'string' ? word.word.trim() : '';
+    if (!text) continue;
+    if (current) {
+      const gap = word.start - current.last.end;
+      const span = word.end - current.first.start;
+      const candidate = wrapCaptionText(`${current.text} ${text}`, lineMaxChars);
+      const breaks = (Number.isFinite(gap) && gap > pauseSeconds)
+        || (Number.isFinite(span) && span > maxSeconds)
+        || candidate === null;
+      if (breaks) {
+        groups.push(current);
+        current = null;
+      }
+    }
+    if (!current) {
+      current = { text, first: word, last: word };
+    } else {
+      current.text = `${current.text} ${text}`;
+      current.last = word;
+    }
+  }
+  if (current) groups.push(current);
 
-  const safeEnd = Math.max(end, start + 0.2);
-  return { start, end: safeEnd, text };
+  const cues = [];
+  for (const group of groups) {
+    const start = fedTimeToVideoTime(clock, group.first.start);
+    const end = fedTimeToVideoTime(clock, group.last.end);
+    if (start == null || end == null) continue;
+    cues.push({
+      start,
+      end: Math.max(end, start + 0.2),
+      text: wrapCaptionText(group.text, lineMaxChars),
+    });
+  }
+  return cues;
 }
