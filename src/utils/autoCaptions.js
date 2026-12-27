@@ -10,11 +10,17 @@ export const AUTO_CAPTIONS_MODEL_FILE = 'vosk-model-small-en-us-0.15.tar.gz';
 /** Max cues kept per video (oldest dropped first). Roughly a few hours of speech. */
 export const AUTO_CAPTIONS_MAX_CUES = 5000;
 
+/**
+ * Hosted in this repo under models/ and served via raw.githubusercontent.com,
+ * which sends Access-Control-Allow-Origin: * (needed for the browser fetch).
+ */
+export const AUTO_CAPTIONS_MODEL_RAW_URL =
+  'https://raw.githubusercontent.com/0xdsaini/telegramdrive/main/models/' + AUTO_CAPTIONS_MODEL_FILE;
+
 export function getAutoCaptionsModelUrl() {
   const override = process.env.REACT_APP_VOSK_MODEL_URL;
   if (override) return override;
-  const base = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
-  return `${base}/vosk/${AUTO_CAPTIONS_MODEL_FILE}`;
+  return AUTO_CAPTIONS_MODEL_RAW_URL;
 }
 
 let modelPromise = null;
