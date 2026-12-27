@@ -52,6 +52,8 @@ import { captureFrameFromVideo, isFrameMostlyBlack } from '../../utils/videoPost
 import { saveResumeFrame } from '../../utils/resumeFrameStore';
 import { readResumeEntry } from '../../utils/videoResumePosition';
 import VideoSubtitleOverlay from './VideoSubtitleOverlay';
+import useAutoCaptions from './useAutoCaptions';
+import { AUTO_CAPTIONS_CHOICE_KEY, AUTO_CAPTIONS_LABEL } from '../../utils/autoCaptions';
 import './VideoPlayerModal.css';
 
 const ARROW_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
@@ -122,6 +124,13 @@ const UNSUPPORTED_AUDIO_FFMPEG_CMD =
 
 const UNSUPPORTED_AUDIO_HINT =
   `Audio on this file is not supported. Run ${UNSUPPORTED_AUDIO_FFMPEG_CMD} and re-upload.`;
+
+function autoCaptionsStatusText(state) {
+  if (state.status === 'loading') return 'Loading captions…';
+  if (state.status === 'error') return state.error;
+  if (state.status === 'running') return state.partial || 'Listening…';
+  return '';
+}
 
 function syncActiveAudioTrackKey(video) {
   const tracks = video?.audioTracks;
@@ -220,6 +229,7 @@ const VideoPlayerModal = ({
   const [selectedAudioTrackKey, setSelectedAudioTrackKey] = useState('');
   const [subtitleTrackChoices, setSubtitleTrackChoices] = useState([]);
   const [selectedSubtitleTrackKey, setSelectedSubtitleTrackKey] = useState(SUBTITLE_OFF_KEY);
+  const [autoCaptionsOn, setAutoCaptionsOn] = useState(false);
   const [videoContextMenu, setVideoContextMenu] = useState(null);
   const [gridAutoplayEnabled, setGridAutoplayEnabled] = useState(() => readGridAutoplayEnabled());
 
@@ -300,12 +310,32 @@ const VideoPlayerModal = ({
   const selectSubtitleTrack = useCallback(
     (trackKey) => {
       const video = videoRef.current;
-      if (!video || !selectSubtitleTrackByKey(video, trackKey, subtitleVttText)) return;
+      if (!video) return;
+      if (trackKey === AUTO_CAPTIONS_CHOICE_KEY) {
+        selectSubtitleTrackByKey(video, SUBTITLE_OFF_KEY);
+        setSelectedSubtitleTrackKey(SUBTITLE_OFF_KEY);
+        setAutoCaptionsOn(true);
+        bumpControlsVisible();
+        return;
+      }
+      if (!selectSubtitleTrackByKey(video, trackKey, subtitleVttText)) return;
+      setAutoCaptionsOn(false);
       setSelectedSubtitleTrackKey(trackKey);
       bumpControlsVisible();
     },
     [bumpControlsVisible, subtitleVttText],
   );
+
+  // Auto captions are per video: reset when the stream changes.
+  useEffect(() => {
+    setAutoCaptionsOn(false);
+  }, [streamUrl]);
+
+  const autoCaptions = useAutoCaptions({
+    enabled: open && !audioOnly && autoCaptionsOn,
+    videoRef,
+    streamUrl,
+  });
 
   const flashCenterTransport = useCallback((mode) => {
     const id = Date.now();
@@ -1518,7 +1548,10 @@ const VideoPlayerModal = ({
     swipeDismissY > 0 ? Math.max(0.2, 1 - swipeDismissY / 480) : undefined;
   const absoluteStreamUrl = open ? getAbsoluteStreamUrl(streamUrl) : null;
   const showAudioTrackMenu = !audioOnly && audioTrackChoices.length >= 2;
-  const showSubtitleTrackMenu = !audioOnly && subtitleTrackChoices.length >= 2;
+  const subtitleMenuChoices = audioOnly
+    ? []
+    : [...subtitleTrackChoices, { key: AUTO_CAPTIONS_CHOICE_KEY, label: AUTO_CAPTIONS_LABEL }];
+  const showSubtitleTrackMenu = !audioOnly && subtitleMenuChoices.length >= 2;
   const showGridAutoplayMenu = Boolean(onAutoplayNext);
   const settingsMenuExtraClass = [
     showAudioTrackMenu ? ' yt-player-settings-menu--with-audio' : '',
@@ -1580,19 +1613,24 @@ const VideoPlayerModal = ({
           <li className="yt-player-settings-menu-heading" role="presentation">
             Subtitles
           </li>
-          {subtitleTrackChoices.map((choice) => (
+          {subtitleMenuChoices.map((choice) => {
+            const isActive = choice.key === AUTO_CAPTIONS_CHOICE_KEY
+              ? autoCaptionsOn
+              : !autoCaptionsOn && selectedSubtitleTrackKey === choice.key;
+            return (
             <li key={choice.key} role="none">
               <button
                 type="button"
                 role="menuitemradio"
-                aria-checked={selectedSubtitleTrackKey === choice.key}
-                className={selectedSubtitleTrackKey === choice.key ? 'is-active' : ''}
+                aria-checked={isActive}
+                className={isActive ? 'is-active' : ''}
                 onClick={() => selectSubtitleTrack(choice.key)}
               >
                 {choice.label}
               </button>
             </li>
-          ))}
+            );
+          })}
         </>
       ) : null}
       {showGridAutoplayMenu ? (
@@ -1810,9 +1848,11 @@ const VideoPlayerModal = ({
           <VideoSubtitleOverlay
             videoRef={videoRef}
             stageRef={stageRef}
-            enabled={selectedSubtitleTrackKey !== SUBTITLE_OFF_KEY}
+            enabled={autoCaptionsOn || selectedSubtitleTrackKey !== SUBTITLE_OFF_KEY}
             subtitleVttText={subtitleVttText}
             open={open}
+            timedCues={autoCaptionsOn ? autoCaptions.cues : null}
+            statusText={autoCaptionsOn ? autoCaptionsStatusText(autoCaptions) : ''}
           />
         ) : null}
 

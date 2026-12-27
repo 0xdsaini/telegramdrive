@@ -31,3 +31,6 @@ public2/
 tweb/
 # --- User added (end)
 android-tv/
+
+# Vosk caption model (downloaded by scripts/fetch-vosk-model.sh)
+public/vosk/

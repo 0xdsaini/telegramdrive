@@ -240,51 +240,57 @@
   opacity: 0;
 }
 
-/* Netflix Cadmium player-timedtext: bottom ~10%, centered, raised when chrome is visible */
+/* Captions: one dark caption window centered on the picture's bottom edge.
+   Sits ~6% up by default; when the control bar is visible it rises just above it. */
 .yt-player-subtitle-overlay {
+  --yt-subtitle-base: 6%;
   position: absolute;
-  top: auto;
-  right: 0;
   left: 0;
+  right: 0;
   z-index: 5;
   box-sizing: border-box;
-  width: 100%;
-  max-width: none;
-  padding: 0 5%;
+  display: flex;
+  justify-content: center;
+  padding: 0 4%;
   pointer-events: none;
-  text-align: center;
-  transform: none;
   bottom: calc(
-    10% + var(--yt-subtitle-video-lift, 0px) + env(safe-area-inset-bottom, 0px)
+    var(--yt-subtitle-base) + var(--yt-subtitle-video-lift, 0px) + env(safe-area-inset-bottom, 0px)
   );
-  transition: bottom 0.22s ease-out;
+  transition: bottom 0.2s ease-out;
 }
 
 .yt-player-stage--controls-visible .yt-player-subtitle-overlay {
   bottom: calc(
-    18% + var(--yt-subtitle-video-lift, 0px) + env(safe-area-inset-bottom, 0px)
+    max(
+      var(--yt-subtitle-base) + var(--yt-subtitle-video-lift, 0px),
+      var(--yt-controls-h, 0px) + 12px
+    ) + env(safe-area-inset-bottom, 0px)
   );
 }
 
-.yt-player-stage--immersive .yt-player-subtitle-overlay,
-.yt-player-stage--fullscreen .yt-player-subtitle-overlay {
-  bottom: calc(
-    10% + var(--yt-subtitle-video-lift, 0px) + env(safe-area-inset-bottom, 0px)
-  );
+.yt-player-subtitle-box {
+  max-width: 90%;
+  padding: 0.3em 0.7em 0.36em;
+  border-radius: 8px;
+  background: rgba(10, 10, 12, 0.8);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  text-align: center;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
 }
 
-.yt-player-stage--immersive.yt-player-stage--controls-visible .yt-player-subtitle-overlay,
-.yt-player-stage--fullscreen.yt-player-stage--controls-visible .yt-player-subtitle-overlay {
-  bottom: calc(
-    20% + var(--yt-subtitle-video-lift, 0px) + env(safe-area-inset-bottom, 0px)
-  );
+.yt-player-subtitle-box--status {
+  background: rgba(10, 10, 12, 0.6);
+}
+
+.yt-player-subtitle-box--status .yt-player-subtitle-line {
+  font-style: italic;
+  opacity: 0.9;
 }
 
 .yt-player-subtitle-line {
   display: block;
-  /* Netflix-style: wrap inside a centered block capped at ~80% of the frame */
-  max-width: 80%;
-  margin: 0.1em auto;
+  margin: 0;
   padding: 0;
   color: #fff;
   font-family:
@@ -294,41 +300,22 @@
     Roboto,
     Arial,
     sans-serif;
-  font-size: clamp(1rem, 4.2cqh, 1.875rem);
+  font-size: clamp(0.95rem, 4.4cqh, 1.75rem);
   font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: normal;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   text-wrap: balance;
-  text-shadow:
-    2px 2px 3px rgb(0, 0, 0),
-    0 0 6px rgba(0, 0, 0, 0.9),
-    1px 1px 8px rgba(0, 0, 0, 0.8);
+}
+
+.yt-player-subtitle-line + .yt-player-subtitle-line {
+  margin-top: 0.15em;
 }
 
 @media (hover: none) and (pointer: coarse) {
   .yt-player-subtitle-line {
-    font-size: clamp(1.05rem, 4.6cqh, 2rem);
-  }
-
-  .yt-player-subtitle-overlay {
-    bottom: calc(
-      10% + var(--yt-subtitle-video-lift, 0px) + env(safe-area-inset-bottom, 0px)
-    );
-  }
-
-  .yt-player-stage--controls-visible .yt-player-subtitle-overlay {
-    bottom: calc(
-      22% + var(--yt-subtitle-video-lift, 0px) + env(safe-area-inset-bottom, 0px)
-    );
-  }
-
-  .yt-player-stage--immersive.yt-player-stage--controls-visible .yt-player-subtitle-overlay,
-  .yt-player-stage--fullscreen.yt-player-stage--controls-visible .yt-player-subtitle-overlay {
-    bottom: calc(
-      24% + var(--yt-subtitle-video-lift, 0px) + env(safe-area-inset-bottom, 0px)
-    );
+    font-size: clamp(1.05rem, 5cqh, 2rem);
   }
 }
 

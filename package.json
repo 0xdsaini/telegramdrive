@@ -17,6 +17,7 @@
     "react-scripts": "5.0.1",
     "sql.js": "^1.17.0",
     "telegram": "^2.26.22",
+    "vosk-browser": "^0.0.8",
     "web-vitals": "^2.1.4"
   },
   "scripts": {

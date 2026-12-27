@@ -1,14 +1,40 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   getActiveSubtitleCueLines,
   subtitleTextToLines,
 } from '../../utils/activeSubtitleCue';
+import { findCaptionCueForTime } from '../../utils/captionDisplayCue';
 import { findParsedVttCueAtTime, parseWebVttCues } from '../../utils/parseWebVttCues';
 
-function VideoSubtitleOverlay({ videoRef, stageRef, enabled, subtitleVttText, open }) {
+function sameLines(a, b) {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((line, i) => line === b[i]);
+}
+
+/**
+ * timedCues: optional [{start,end,text}] in video seconds (auto-generated captions).
+ * When non-null it replaces sidecar/native subtitle cues.
+ * statusText: shown instead of cues (e.g. model loading / error).
+ */
+function VideoSubtitleOverlay({
+  videoRef,
+  stageRef,
+  enabled,
+  subtitleVttText,
+  open,
+  timedCues = null,
+  statusText = '',
+}) {
   const [parsedCues, setParsedCues] = useState([]);
   const [lines, setLines] = useState([]);
   const [videoLiftPx, setVideoLiftPx] = useState(0);
+  const timedParsed = useMemo(
+    () => (timedCues === null
+      ? null
+      : timedCues.map((c) => ({ startTime: c.start, endTime: c.end, text: c.text }))),
+    [timedCues],
+  );
 
   useEffect(() => {
     if (!open || !subtitleVttText) {
@@ -28,15 +54,41 @@ function VideoSubtitleOverlay({ videoRef, stageRef, enabled, subtitleVttText, op
     const video = videoRef.current;
     if (!video) return undefined;
 
-    const useSidecar = parsedCues.length > 0;
+    const useTimed = timedParsed !== null;
+    const useSidecar = !useTimed && parsedCues.length > 0;
+    let frameId = 0;
+
+    const applyLines = (next) => {
+      setLines((prev) => (sameLines(prev, next) ? prev : next));
+    };
 
     const sync = () => {
-      if (useSidecar) {
-        const cue = findParsedVttCueAtTime(parsedCues, video.currentTime);
-        setLines(cue ? subtitleTextToLines(cue.text) : []);
+      if (useTimed) {
+        const cue = findCaptionCueForTime(timedParsed, video.currentTime);
+        applyLines(cue ? subtitleTextToLines(cue.text) : []);
         return;
       }
-      setLines(getActiveSubtitleCueLines(video));
+      if (useSidecar) {
+        const cue = findParsedVttCueAtTime(parsedCues, video.currentTime);
+        applyLines(cue ? subtitleTextToLines(cue.text) : []);
+        return;
+      }
+      applyLines(getActiveSubtitleCueLines(video));
+    };
+
+    // timeupdate fires only ~4x/s, which misses short recognizer cues.
+    // While playing, sample every frame (cheap: no state change unless text changes).
+    const stopFrames = () => {
+      if (frameId) cancelAnimationFrame(frameId);
+      frameId = 0;
+    };
+    const runFrames = () => {
+      stopFrames();
+      const tick = () => {
+        sync();
+        frameId = video.paused || video.ended ? 0 : requestAnimationFrame(tick);
+      };
+      tick();
     };
 
     const bindTrack = (track) => {
@@ -64,10 +116,17 @@ function VideoSubtitleOverlay({ videoRef, stageRef, enabled, subtitleVttText, op
     video.addEventListener('seeked', sync);
     video.addEventListener('loadeddata', sync);
     video.addEventListener('playing', sync);
+    if (useTimed) {
+      video.addEventListener('play', runFrames);
+      video.addEventListener('pause', stopFrames);
+      video.addEventListener('ended', stopFrames);
+    }
 
     sync();
+    if (useTimed && !video.paused) runFrames();
 
     return () => {
+      stopFrames();
       for (let i = 0; i < textTracks.length; i += 1) {
         unbindTrack(textTracks[i]);
       }
@@ -77,8 +136,13 @@ function VideoSubtitleOverlay({ videoRef, stageRef, enabled, subtitleVttText, op
       video.removeEventListener('seeked', sync);
       video.removeEventListener('loadeddata', sync);
       video.removeEventListener('playing', sync);
+      if (useTimed) {
+        video.removeEventListener('play', runFrames);
+        video.removeEventListener('pause', stopFrames);
+        video.removeEventListener('ended', stopFrames);
+      }
     };
-  }, [videoRef, enabled, open, parsedCues, subtitleVttText]);
+  }, [videoRef, enabled, open, parsedCues, subtitleVttText, timedParsed]);
 
   useEffect(() => {
     if (!open) {
@@ -114,6 +178,43 @@ function VideoSubtitleOverlay({ videoRef, stageRef, enabled, subtitleVttText, op
     };
   }, [videoRef, stageRef, open]);
 
+  // Captions must clear the control bar when it is shown. Its height varies
+  // (progress bar, wrapping buttons, safe areas), so measure it instead of guessing.
+  useEffect(() => {
+    if (!open) return undefined;
+    const stage = stageRef?.current;
+    const controls = stage?.querySelector('.yt-player-controls');
+    if (!stage || !controls) return undefined;
+
+    const publish = () => {
+      stage.style.setProperty(
+        '--yt-controls-h',
+        `${Math.round(controls.getBoundingClientRect().height)}px`,
+      );
+    };
+
+    publish();
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(publish)
+      : null;
+    resizeObserver?.observe(controls);
+
+    return () => {
+      resizeObserver?.disconnect();
+      stage.style.removeProperty('--yt-controls-h');
+    };
+  }, [stageRef, open]);
+
+  if (enabled && lines.length === 0 && statusText) {
+    return (
+      <div className="yt-player-subtitle-overlay" aria-live="polite" role="status">
+        <div className="yt-player-subtitle-box yt-player-subtitle-box--status">
+          <p className="yt-player-subtitle-line">{statusText}</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!enabled || lines.length === 0) return null;
 
   return (
@@ -123,11 +224,13 @@ function VideoSubtitleOverlay({ videoRef, stageRef, enabled, subtitleVttText, op
       aria-live="off"
       role="doc-subtitle"
     >
-      {lines.map((line, index) => (
-        <p key={`${index}-${line}`} className="yt-player-subtitle-line">
-          {line}
-        </p>
-      ))}
+      <div className="yt-player-subtitle-box">
+        {lines.map((line, index) => (
+          <p key={`${index}-${line}`} className="yt-player-subtitle-line">
+            {line}
+          </p>
+        ))}
+      </div>
     </div>
   );
 }

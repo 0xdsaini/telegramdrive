@@ -46,6 +46,7 @@ Multi-tab model (important):
 
 Streaming:
 - `public/progressive-sw.js` (~670 lines) — service worker serving byte-range responses for media URLs; talks to the leader through `utils/streamBridge.js` / `streamBridgeHost.js`.
+- Auto-generated captions (Vosk, in-browser): Subtitles menu → "English (auto-generated)". `utils/autoCaptions.js` (model URL/loader), `utils/autoCaptionEngine.js` (video audio → Web Audio → recognizer), `utils/autoCaptionTimeline.js` (word times → video time), `components/VideoPlayer/useAutoCaptions.js`. Model file lives in `public/vosk/` (gitignored); fetch with `scripts/fetch-vosk-model.sh`, or override with `REACT_APP_VOSK_MODEL_URL`.
 - Video UI: `components/VideoPlayer/*`, `utils/videoSubtitleTracks`, `siblingSubtitles`, `parseWebVttCues`, `videoAudioTracks`, `videoResumePosition` (saves timestamp per video), `playbackOrientation`.
 
 Files UI:
