@@ -28,6 +28,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Auto-captions model (public/vosk is gitignored, so CI must fetch it or captions 404 on the live site).
+      - name: Fetch Vosk caption model
+        run: bash scripts/fetch-vosk-model.sh
+
       # CRA treats ESLint warnings as errors when CI=true; production build has legacy warnings.
       - name: Build
         run: npm run build
