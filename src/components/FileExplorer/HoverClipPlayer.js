@@ -13,6 +13,8 @@ const HOVER_INTENT_MS = 300;
 const HAVE_FUTURE_DATA = 3;
 const END_TOLERANCE_SEC = 0.05;
 const END_POLL_MS = 50;
+// Hold the last frame this long after the final clip before the cycle repeats.
+const CYCLE_END_PAUSE_MS = 1000;
 
 // Only one preview may run at a time; starting a new one stops the previous.
 let stopActivePreview = null;
@@ -51,6 +53,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
     const layerReady = [false, false];
     let endTimer = null;
     let startTimer = null;
+    let cyclePauseTimer = null;
 
     const readyCheck = (i) => {
       const layer = layers[i];
@@ -96,12 +99,9 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
       prepareLayer(1 - i, nextHoverClipIndex(clipIndex, windows.length));
     };
 
-    /** Front layer reached its clip end: swap to the back layer. */
-    const advance = () => {
-      const finished = frontIndex;
-      const nextLayer = 1 - finished;
-      layers[finished].pause();
-      clipIndex = nextHoverClipIndex(clipIndex, windows.length);
+    /** Swap the visible layer to the (already prepared) back layer and start its clip. */
+    const startNextClip = () => {
+      const nextLayer = 1 - frontIndex;
       frontIndex = nextLayer;
       setFront(nextLayer);
       if (layerReady[nextLayer]) {
@@ -110,6 +110,24 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
         // Not buffered yet: wait on it, then start.
         pendingPlay = nextLayer;
       }
+    };
+
+    /** Front layer reached its clip end: swap to the back layer (with a pause after the last clip). */
+    const advance = () => {
+      const finished = frontIndex;
+      layers[finished].pause();
+      const wasLastClip = clipIndex === windows.length - 1;
+      clipIndex = nextHoverClipIndex(clipIndex, windows.length);
+      if (wasLastClip) {
+        // Cycle finished: hold the last frame, then repeat from the first clip.
+        if (cyclePauseTimer) clearTimeout(cyclePauseTimer);
+        cyclePauseTimer = setTimeout(() => {
+          cyclePauseTimer = null;
+          if (!disposed) startNextClip();
+        }, CYCLE_END_PAUSE_MS);
+        return;
+      }
+      startNextClip();
     };
 
     const tick = () => {
@@ -163,6 +181,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
       disposed = true;
       clearTimeout(startTimer);
       if (endTimer) clearInterval(endTimer);
+      if (cyclePauseTimer) clearTimeout(cyclePauseTimer);
       layers.forEach((layer, i) => {
         layer.removeEventListener('canplay', onReady[i]);
         layer.removeEventListener('canplaythrough', onReady[i]);
