@@ -215,6 +215,70 @@ const FileExplorer = () => {
   const explorerRootRef = useRef(null);
   const highlightExitedFolderOnUpRef = useRef(false);
   const explorerContentRef = useRef(null);
+  const [isItemDragging, setIsItemDragging] = useState(false);
+
+  // Edge auto-scroll while dragging an item, so it can reach the top/bottom of a long list.
+  useEffect(() => {
+    const EDGE_PX = 90;
+    const MAX_STEP_PX = 18;
+    let pointer = null;
+    let frame = 0;
+
+    const tick = () => {
+      frame = 0;
+      const el = explorerContentRef.current;
+      if (!pointer || !el) {
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      const { x, y } = pointer;
+      let delta = 0;
+      if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+        const fromTop = y - rect.top;
+        const fromBottom = rect.bottom - y;
+        if (fromTop < EDGE_PX) {
+          delta = -MAX_STEP_PX * (EDGE_PX - fromTop) / EDGE_PX;
+        } else if (fromBottom < EDGE_PX) {
+          delta = MAX_STEP_PX * (EDGE_PX - fromBottom) / EDGE_PX;
+        }
+      }
+      if (delta !== 0) {
+        el.scrollTop += delta;
+        frame = requestAnimationFrame(tick);
+      }
+    };
+
+    const stop = () => {
+      pointer = null;
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    };
+
+    // Capture phase: item tiles stop propagation during dragover.
+    const onDragOver = (e) => {
+      // Hovering the pinned parent-folder target should not scroll the list.
+      if (e.target instanceof Element && e.target.closest('.parent-folder-drop-area')) {
+        pointer = null;
+        return;
+      }
+      pointer = { x: e.clientX, y: e.clientY };
+      if (!frame) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener('dragover', onDragOver, true);
+    document.addEventListener('dragend', stop, true);
+    document.addEventListener('drop', stop, true);
+    return () => {
+      document.removeEventListener('dragover', onDragOver, true);
+      document.removeEventListener('dragend', stop, true);
+      document.removeEventListener('drop', stop, true);
+      stop();
+    };
+  }, []);
   const explorerScrollSnapshotRef = useRef(null);
   const [showDesktopNavChrome, setShowDesktopNavChrome] = useState(() => isDesktopFinePointer());
 
@@ -1015,85 +1079,73 @@ const FileExplorer = () => {
     e.currentTarget.classList.remove('drag-invalid');
   };
   
-  // Handle dropping on a specific folder
-  const handleFolderDrop = async (e, folderName) => {
+  // "/a/b" -> "/a", "/a" -> "/"
+  const parentPathOf = (path) => {
+    const segments = path.split('/').filter(Boolean);
+    segments.pop();
+    return segments.length === 0 ? '/' : '/' + segments.join('/');
+  };
+
+  // Where a drop lands: an explicit path (breadcrumb / parent area) wins,
+  // otherwise a folder tile drops into that folder, otherwise the current folder.
+  const resolveDropDestination = (folderName, destOverride) => {
+    if (destOverride !== undefined) {
+      return destOverride;
+    }
+    if (folderName) {
+      return currentPath === '/' ? `/${folderName}` : `${currentPath}/${folderName}`;
+    }
+    return currentPath;
+  };
+
+  // Shared drop handler for folder tiles, the parent-folder area and breadcrumbs.
+  const handleFolderDrop = async (e, folderName, destOverride) => {
     e.preventDefault();
-    e.stopPropagation(); // Prevent event bubbling to parent containers
+    e.stopPropagation();
     e.currentTarget.classList.remove('drag-over');
-    
+    setIsItemDragging(false);
+
     if (!isConnected || !telegramClient) {
       setError('Not connected to Telegram. Please authenticate first.');
       return;
     }
-    
-    // Handle file drops from the file system
+
+    // OS files dropped on a folder tile are uploaded
     if (e.dataTransfer.files.length > 0) {
-      const droppedFiles = Array.from(e.dataTransfer.files);
-      handleFiles(droppedFiles);
+      handleFiles(Array.from(e.dataTransfer.files));
       return;
     }
 
-    // Get drag data
     const dragData = e.dataTransfer.getData('text/plain');
-    console.log("dragData: ", dragData);
-    console.log("folderName: ", folderName);
-    
-    // NOTICE: ERRORNEOUS ZONE: This is problematic. we're relying on folderName(the destination folder) being undefined as a definitive way to determine if the drop is on the parent folder area. We should be using a better method, like passing the destination folder's path to this function or something more robust like that.
-    // Note: this was working fine in commit, 29a52edc5ab6db0fa0c260608e221c112d452c1a. Maybe you'd like to study this part from there.
+    const destPath = resolveDropDestination(folderName, destOverride);
 
-    // Check if this is a drop on the parent folder area (when folderName is undefined and we're not at root)
-    const isParentFolderDrop = !folderName && currentPath !== '/';
-    
-    // Handle folder drops
     if (dragData.startsWith('folder:')) {
       const sourcePath = dragData.replace('folder:', '');
-      
-      let destPath;
-      if (isParentFolderDrop) {
-        // If dropping on parent folder area, set destination to parent directory
-        const pathSegments = currentPath.split('/').filter(Boolean);
-        pathSegments.pop(); // Remove the last segment to get the parent path
-        destPath = pathSegments.length === 0 ? '/' : '/' + pathSegments.join('/');
-      } else {
-        // Normal folder drop - either on a specific folder or in the current directory
-        destPath = folderName ? 
-          (currentPath === '/' ? `/${folderName}` : `${currentPath}/${folderName}`) : 
-          currentPath;
-      }
-      
-      // Normalize paths for comparison
       const normalizedSourcePath = sourcePath.startsWith('/') ? sourcePath : `/${sourcePath}`;
       const normalizedDestPath = destPath.startsWith('/') ? destPath : `/${destPath}`;
-      
-      // Check if source and destination are the same folder
+
       if (normalizedSourcePath === normalizedDestPath) {
         setError('Cannot move a folder into itself');
         return;
       }
-      
-      // Check if destination is a subfolder of source
       if (normalizedDestPath.startsWith(normalizedSourcePath + '/')) {
         setError('Cannot move a folder into its subfolder');
         return;
       }
-      
-      console.log('Source Path:', sourcePath);
-      console.log('Destination Path:', destPath);
-    
+      if (normalizedDestPath === parentPathOf(normalizedSourcePath)) {
+        setSuccess('Folder is already in this location');
+        return;
+      }
+
       try {
         setError(null);
         setSuccess(null);
-        
-        // Move folder in the file structure
         const updatedStructure = moveFolder(fileStructure, sourcePath, destPath);
-        
-        // Update the file structure in Telegram
-        const success = await window.updateTelegramFileStructure(
+        const saved = await window.updateTelegramFileStructure(
           updatedStructure,
           EXPLORER_METADATA_SAVE,
         );
-        
-        if (success) {
+        if (saved) {
           setSuccess(`Folder moved successfully to ${destPath}`);
         } else {
           setError('Failed to move folder');
@@ -1102,56 +1154,27 @@ const FileExplorer = () => {
         console.error('Failed to move folder:', error);
         setError('Failed to move folder: ' + error.message);
       }
-    }
-    // Handle file drops
-    else if (dragData.startsWith('file:')) {
+    } else if (dragData.startsWith('file:')) {
       const sourceFilePath = dragData.replace('file:', '');
       const fileName = sourceFilePath.split('/').pop();
-      
-      let destPath;
-      if (isParentFolderDrop) {
-        // If dropping on parent folder area, set destination to parent directory
-        const pathSegments = currentPath.split('/').filter(Boolean);
-        pathSegments.pop(); // Remove the last segment to get the parent path
-        destPath = pathSegments.length === 0 ? '/' : '/' + pathSegments.join('/');
-      } else {
-        // Normal file drop - either on a specific folder or in the current directory
-        destPath = folderName ? 
-          (currentPath === '/' ? `/${folderName}` : `${currentPath}/${folderName}`) : 
-          currentPath;
-      }
-      
-      // Get the parent path of the source file
-      const sourcePathSegments = sourceFilePath.split('/').filter(Boolean);
-      const sourceParentPathSegments = sourcePathSegments.slice(0, -1);
-      const sourceParentPath = sourceParentPathSegments.length === 0 ? '/' : '/' + sourceParentPathSegments.join('/');
-      
-      // Check if we're dropping to the same folder (current location)
-      const sourceFullPath = sourceFilePath;
-      const destFullPath = destPath === '/' ? `/${fileName}` : `${destPath}/${fileName}`;
-      
-      if (sourceFullPath === destFullPath) {
+      const sourceParentPath = parentPathOf(
+        sourceFilePath.startsWith('/') ? sourceFilePath : `/${sourceFilePath}`,
+      );
+
+      if (sourceParentPath === destPath) {
         setSuccess('File is already in this location');
         return;
       }
-      
-      console.log('Source File Path:', sourceFilePath);
-      console.log('Destination Path:', destPath);
-    
+
       try {
         setError(null);
         setSuccess(null);
-        
-        // Move file in the file structure
         const updatedStructure = moveFile(fileStructure, sourceParentPath, fileName, destPath);
-        
-        // Update the file structure in Telegram
-        const success = await window.updateTelegramFileStructure(
+        const saved = await window.updateTelegramFileStructure(
           updatedStructure,
           EXPLORER_METADATA_SAVE,
         );
-        
-        if (success) {
+        if (saved) {
           setSuccess(`File "${fileName}" moved successfully to ${destPath}`);
         } else {
           setError('Failed to move file');
@@ -1161,6 +1184,29 @@ const FileExplorer = () => {
         setError('Failed to move file: ' + error.message);
       }
     }
+  };
+
+  // Breadcrumb drop targets (move-only; OS files are not accepted here)
+  const isOsFileDrag = (e) => Array.from(e.dataTransfer.types || []).includes('Files');
+
+  const handleCrumbDragOver = (e) => {
+    if (isOsFileDrag(e)) {
+      return;
+    }
+    e.preventDefault();
+    e.currentTarget.classList.add('breadcrumb-item--drop-target');
+  };
+
+  const handleCrumbDragLeave = (e) => {
+    e.currentTarget.classList.remove('breadcrumb-item--drop-target');
+  };
+
+  const handleCrumbDrop = (e, path) => {
+    e.currentTarget.classList.remove('breadcrumb-item--drop-target');
+    if (isOsFileDrag(e)) {
+      return;
+    }
+    handleFolderDrop(e, undefined, path);
   };
 
   const handleFiles = (newFiles) => {
@@ -1909,31 +1955,45 @@ const FileExplorer = () => {
   );
 
   return (
-    <div className="file-explorer" ref={explorerRootRef}>
+    <div
+      className="file-explorer"
+      ref={explorerRootRef}
+      onDragStart={() => setIsItemDragging(true)}
+      onDragEnd={() => setIsItemDragging(false)}
+    >
       <div className="file-explorer-nav">
         <div className="breadcrumb">
           <span 
             className="breadcrumb-item" 
             onClick={() => handlePathClick(0)}
+            onDragOver={handleCrumbDragOver}
+            onDragLeave={handleCrumbDragLeave}
+            onDrop={(e) => handleCrumbDrop(e, '/')}
           >
             <FaHome style={{ marginRight: '5px' }} /> Home
           </span>
           
-          {currentPath !== '/' && currentPath.split('/').filter(Boolean).map((segment, index) => (
-            <span 
-              key={index} 
-              className="breadcrumb-item"
-              onClick={() => handlePathClick(index + 1)}
-            >
-              {segment}
-            </span>
-          ))}
+          {currentPath !== '/' && currentPath.split('/').filter(Boolean).map((segment, index) => {
+            const crumbPath = '/' + currentPath.split('/').filter(Boolean).slice(0, index + 1).join('/');
+            return (
+              <span
+                key={index}
+                className="breadcrumb-item"
+                onClick={() => handlePathClick(index + 1)}
+                onDragOver={handleCrumbDragOver}
+                onDragLeave={handleCrumbDragLeave}
+                onDrop={(e) => handleCrumbDrop(e, crumbPath)}
+              >
+                {segment}
+              </span>
+            );
+          })}
         </div>
       </div>
       
       <div 
         ref={explorerContentRef}
-        className={`file-explorer-content ${isDragging ? 'drag-over' : ''}`}
+        className={`file-explorer-content ${isDragging ? 'drag-over' : ''} ${isItemDragging ? 'is-item-dragging' : ''}`}
         onClick={handleExplorerContentClick}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
@@ -2114,7 +2174,7 @@ const FileExplorer = () => {
           <div 
             className="parent-folder-drop-area"
             onClick={() => handlePathClick(currentPath.split('/').filter(Boolean).length - 1)}
-            onDrop={(e) => handleFolderDrop(e)}
+            onDrop={(e) => handleFolderDrop(e, undefined, parentPathOf(currentPath))}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
           >
