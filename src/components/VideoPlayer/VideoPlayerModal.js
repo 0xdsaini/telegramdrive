@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   FaTimes,
   FaPlay,
@@ -331,10 +331,18 @@ const VideoPlayerModal = ({
     setAutoCaptionsOn(false);
   }, [streamUrl]);
 
+  const captionCacheKey = useMemo(() => {
+    const info = parseStreamUrlInfo(streamUrl);
+    const chatId = playMediaChatId ?? info?.chatId;
+    const messageId = playMediaMessageId ?? info?.messageId;
+    return chatId != null && messageId != null ? `${chatId}:${messageId}` : null;
+  }, [streamUrl, playMediaChatId, playMediaMessageId]);
+
   const autoCaptions = useAutoCaptions({
     enabled: open && !audioOnly && autoCaptionsOn,
     videoRef,
     streamUrl,
+    cacheKey: captionCacheKey,
   });
 
   const flashCenterTransport = useCallback((mode) => {

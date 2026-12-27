@@ -7,8 +7,8 @@ export const AUTO_CAPTIONS_LABEL = 'English (auto-generated)';
 
 export const AUTO_CAPTIONS_MODEL_FILE = 'vosk-model-small-en-us-0.15.tar.gz';
 
-/** Max cues kept in memory per video (oldest dropped first). */
-export const AUTO_CAPTIONS_MAX_CUES = 400;
+/** Max cues kept per video (oldest dropped first). Roughly a few hours of speech. */
+export const AUTO_CAPTIONS_MAX_CUES = 5000;
 
 export function getAutoCaptionsModelUrl() {
   const override = process.env.REACT_APP_VOSK_MODEL_URL;

@@ -94,6 +94,15 @@ export function startCaptionRecognition({ video, model, onCue, onPartial = () =>
   processor.connect(ctx.destination);
 
   return {
+    /** Emits any phrase still buffered in the recognizer (call at end of video). */
+    finish() {
+      if (stopped) return;
+      try {
+        recognizer.retrieveFinalResult();
+      } catch {
+        // model may have been terminated
+      }
+    },
     stop() {
       if (stopped) return;
       stopped = true;
