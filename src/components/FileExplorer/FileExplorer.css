@@ -358,8 +358,16 @@
 }
 
 .video-hover-clip-refresh:hover,
-.video-hover-clip-refresh:focus-visible {
+.video-hover-clip-refresh:focus-visible,
+.video-hover-clip-refresh--revealed {
   opacity: 0.55;
+}
+
+.video-hover-clip-refresh--end {
+  top: auto;
+  left: auto;
+  bottom: 0.35rem;
+  right: 0.35rem;
 }
 
 .video-hover-clip-refresh:hover {

@@ -1,7 +1,9 @@
 import {
+  HOVER_END_PCTS,
   HOVER_START_PCTS,
   getHoverClipWindows,
   nextHoverClipIndex,
+  nextHoverEndPct,
   nextHoverStartPct,
 } from './hoverClipSchedule';
 
@@ -27,6 +29,35 @@ describe('nextHoverStartPct', () => {
   });
 });
 
+describe('HOVER_END_PCTS', () => {
+  test('walks 99% down to 86% in the configured order', () => {
+    expect(HOVER_END_PCTS).toEqual([
+      0.995,
+      0.99,
+      0.98,
+      0.975,
+      0.97,
+      0.965,
+      0.96,
+      0.95,
+      0.9,
+      0.88,
+      0.86,
+    ]);
+  });
+});
+
+describe('nextHoverEndPct', () => {
+  test('moves down through the discrete anchors and wraps', () => {
+    expect(nextHoverEndPct(0.995)).toBe(0.99);
+    expect(nextHoverEndPct(0.99)).toBe(0.98);
+    expect(nextHoverEndPct(0.98)).toBe(0.975);
+    expect(nextHoverEndPct(0.96)).toBe(0.95);
+    expect(nextHoverEndPct(0.9)).toBe(0.88);
+    expect(nextHoverEndPct(0.86)).toBe(0.995);
+  });
+});
+
 describe('getHoverClipWindows', () => {
   test('defaults to the fixed 1.3% start and plays configured anchors', () => {
     expect(getHoverClipWindows(100)).toEqual([
@@ -39,7 +70,7 @@ describe('getHoverClipWindows', () => {
       { start: 10.3, end: 13.3 },
       { start: 80, end: 83 },
       { start: 13.3, end: 16.3 },
-      { start: 99, end: 100 },
+      { start: 99.5, end: 100 },
       { start: 16.3, end: 19.3 },
       { start: 19.3, end: 22.3 },
     ]);
@@ -53,7 +84,7 @@ describe('getHoverClipWindows', () => {
       { start: 10.3, end: 13.3 },
       { start: 80, end: 83 },
       { start: 13.3, end: 16.3 },
-      { start: 99, end: 100 },
+      { start: 99.5, end: 100 },
       { start: 16.3, end: 19.3 },
       { start: 19.3, end: 22.3 },
     ]);
@@ -71,13 +102,19 @@ describe('getHoverClipWindows', () => {
     const starts = getHoverClipWindows(1000, { anchorPct: 0.013 })
       .map((w) => w.start)
       .filter((s) => s >= 950);
-    expect(starts).toEqual([990, 993, 996]);
+    expect(starts).toEqual([995, 998]);
+  });
+
+  test('shifts the 99%-base clips to the passed end anchor', () => {
+    const windows = getHoverClipWindows(1000, { endPct: 0.98 });
+    const endStarts = windows.map((w) => w.start).filter((s) => s >= 900);
+    expect(endStarts).toEqual([980, 983, 986]);
   });
 
   test('drops clips that start past the end and clamps the last kept clip', () => {
     const windows = getHoverClipWindows(10, { anchorPct: 0.013 });
     const last = windows[windows.length - 1];
-    expect(last.start).toBeCloseTo(9.9);
+    expect(last.start).toBeCloseTo(9.95);
     expect(last.end).toBe(10);
     expect(windows.every((w) => w.start < 10)).toBe(true);
   });

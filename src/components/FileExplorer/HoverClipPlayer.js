@@ -6,9 +6,11 @@ import { mimeTypeFromFileName } from '../../utils/mimeTypes';
 import { prepareForStreaming, toggleStreamInUse } from '../../utils/streamBridge';
 import { streamDebug, streamDebugError } from '../../utils/streamDebug';
 import {
+  HOVER_END_PCTS,
   HOVER_START_PCTS,
   getHoverClipWindows,
   nextHoverClipIndex,
+  nextHoverEndPct,
   nextHoverStartPct,
 } from '../../utils/hoverClipSchedule';
 
@@ -23,6 +25,8 @@ const CYCLE_END_PAUSE_MS = 1000;
 let stopActivePreview = null;
 // Selected starting anchor; changed only by the refresh button.
 let selectedStartPct = HOVER_START_PCTS[0];
+// Selected ending anchor; changed only by the bottom-right refresh button.
+let selectedEndPct = HOVER_END_PCTS[0];
 
 /**
  * Hover preview: plays 3 s clips of the video, one after another, at the positions set in src/utils/hoverClipSchedule.js.
@@ -40,8 +44,12 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
   const layerRefB = useRef(null);
   const [front, setFront] = useState(0);
   const [anchorPct, setAnchorPct] = useState(selectedStartPct);
+  const [endPct, setEndPct] = useState(selectedEndPct);
   const [refreshVisible, setRefreshVisible] = useState(true);
+  const [endRefreshAvailable, setEndRefreshAvailable] = useState(false);
+  const [endRefreshRevealed, setEndRefreshRevealed] = useState(false);
   const skipIntentRef = useRef(false);
+  const endSequenceRef = useRef(false);
   // A layer is shown only after it has actually played a frame; until then the thumbnail stays.
   const [visible, setVisible] = useState([false, false]);
 
@@ -80,7 +88,15 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
 
     const onMetadata = () => {
       if (disposed || windows.length) return;
-      windows = getHoverClipWindows(layers[0].duration, { anchorPct });
+      windows = getHoverClipWindows(layers[0].duration, { anchorPct, endPct });
+      if (endSequenceRef.current) {
+        // End-refresh restarts only the stored end sequence: 99%, start, 99%+3s, ...
+        const endStart = Math.round(layers[0].duration * endPct * 1000) / 1000;
+        const endIndex = windows.findIndex(
+          (w) => Math.abs(w.start - endStart) < 0.002,
+        );
+        if (endIndex >= 0) windows = windows.slice(endIndex);
+      }
       if (windows.length === 0) return;
       pendingPlay = 0;
       prepareLayer(0, 0);
@@ -216,18 +232,37 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
       if (stopActivePreview === stop) stopActivePreview = null;
       stop();
     };
-  }, [telegramClient, chatId, messageId, fileName, anchorPct]);
+  }, [telegramClient, chatId, messageId, fileName, anchorPct, endPct]);
+
+  const revealEndButton = () => {
+    setEndRefreshRevealed(true);
+  };
 
   const handleNextStart = (event) => {
     event.preventDefault();
     event.stopPropagation();
     skipIntentRef.current = true;
+    endSequenceRef.current = false;
     const next = nextHoverStartPct(anchorPct);
     selectedStartPct = next;
     setAnchorPct(next);
     if (next === HOVER_START_PCTS[HOVER_START_PCTS.length - 1]) {
+      // Start button exhausted: hide it and arm the end button at its last anchor.
       setRefreshVisible(false);
+      setEndRefreshRevealed(false);
+      setEndRefreshAvailable(true);
     }
+  };
+
+  const handleNextEnd = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    skipIntentRef.current = true;
+    revealEndButton();
+    const next = nextHoverEndPct(endPct);
+    selectedEndPct = next;
+    setEndPct(next);
+    endSequenceRef.current = true;
   };
 
   const layerClass = (i) =>
@@ -246,9 +281,21 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
       {refreshVisible && (
         <button
           type="button"
-          className="video-hover-clip-refresh"
+          className="video-hover-clip-refresh video-hover-clip-refresh--start"
           onClick={handleNextStart}
           aria-label="Restart preview at next start point"
+        >
+          <FaSyncAlt aria-hidden />
+        </button>
+      )}
+      {endRefreshAvailable && (
+        <button
+          type="button"
+          className={`video-hover-clip-refresh video-hover-clip-refresh--end ${
+            endRefreshRevealed ? 'video-hover-clip-refresh--revealed' : ''
+          }`}
+          onClick={handleNextEnd}
+          aria-label="Restart preview at next end point"
         >
           <FaSyncAlt aria-hidden />
         </button>
