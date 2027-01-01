@@ -39,7 +39,7 @@ let selectedEndPct = HOVER_END_PCTS[0];
  * cached. Byte reads go through the stream service worker (warm client, chunk cache).
  * Mounted only while hovered; unmounting stops everything.
  */
-const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
+const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName, withAudio = false }) => {
   const layerRefA = useRef(null);
   const layerRefB = useRef(null);
   const [front, setFront] = useState(0);
@@ -50,6 +50,15 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
   const [endRefreshRevealed, setEndRefreshRevealed] = useState(false);
   const skipIntentRef = useRef(false);
   const endSequenceRef = useRef(false);
+
+  // Hide the revealed end button once the pointer leaves the video box.
+  useEffect(() => {
+    const parent = layerRefA.current?.parentElement;
+    if (!parent) return undefined;
+    const onLeave = () => setEndRefreshRevealed(false);
+    parent.addEventListener('mouseleave', onLeave);
+    return () => parent.removeEventListener('mouseleave', onLeave);
+  }, []);
   // A layer is shown only after it has actually played a frame; until then the thumbnail stays.
   const [visible, setVisible] = useState([false, false]);
 
@@ -165,7 +174,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
     };
 
     layers.forEach((layer, i) => {
-      layer.muted = true;
+      layer.muted = !withAudio;
       layer.loop = false;
       layer.addEventListener('canplay', onReady[i]);
       layer.addEventListener('canplaythrough', onReady[i]);
@@ -232,7 +241,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
       if (stopActivePreview === stop) stopActivePreview = null;
       stop();
     };
-  }, [telegramClient, chatId, messageId, fileName, anchorPct, endPct]);
+  }, [telegramClient, chatId, messageId, fileName, anchorPct, endPct, withAudio]);
 
   const revealEndButton = () => {
     setEndRefreshRevealed(true);
@@ -276,8 +285,8 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
 
   return (
     <>
-      <video ref={layerRefA} className={layerClass(0)} muted playsInline preload="none" aria-hidden />
-      <video ref={layerRefB} className={layerClass(1)} muted playsInline preload="none" aria-hidden />
+      <video ref={layerRefA} className={layerClass(0)} muted={!withAudio} playsInline preload="none" aria-hidden />
+      <video ref={layerRefB} className={layerClass(1)} muted={!withAudio} playsInline preload="none" aria-hidden />
       {refreshVisible && (
         <button
           type="button"

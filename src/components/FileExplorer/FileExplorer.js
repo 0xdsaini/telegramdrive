@@ -13,6 +13,7 @@ import FileGridItem from './FileGridItem';
 import FolderGridItem from './FolderGridItem';
 import VideoPlayerModal from '../VideoPlayer/VideoPlayerModal';
 import VideoPosterTile from './VideoPosterTile';
+import HoverClipPlayer from './HoverClipPlayer';
 import { warmPosterSessionCacheForMessageIds } from '../../utils/thumbnailCache';
 import { resolveTelegramFile } from '../../utils/telegramFileResolver';
 import { getStreamUrl } from '../../utils/streamUrl';
@@ -1947,6 +1948,20 @@ const FileExplorer = () => {
     setStreamPlayer({ ...CLOSED_STREAM_PLAYER });
   };
 
+  useEffect(() => {
+    if (!streamPlayer.open || !streamPlayer.windowed || streamPlayer.audioOnly) return undefined;
+    const onKey = (event) => {
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (event.key !== 'Escape' && event.key !== ' ') return;
+      event.preventDefault();
+      if (event.key === ' ' && event.repeat) return;
+      handleStreamClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [streamPlayer.open, streamPlayer.windowed, streamPlayer.audioOnly, streamPlayer.title, streamPlayer.messageId]);
+
   keyboardOpenFileRef.current = (fileName, opts) => {
     if (isStreamableMediaFileName(fileName)) {
       void openStreamForFile(fileName, null, opts);
@@ -2370,19 +2385,34 @@ const FileExplorer = () => {
           )}
         </div>
       </div>
-      <VideoPlayerModal
-        open={streamPlayer.open}
-        title={streamPlayer.title}
-        streamUrl={streamPlayer.url}
-        audioOnly={streamPlayer.audioOnly}
-        subtitleVttText={streamPlayer.subtitleVttText}
-        playMediaChatId={streamPlayer.chatId}
-        playMediaMessageId={streamPlayer.messageId}
-        enterFullscreen={!streamPlayer.windowed}
-        preparePlayback={preparePlayback}
-        onAutoplayNext={handleAutoplayNext}
-        onClose={handleStreamClose}
-      />
+      {streamPlayer.open && streamPlayer.windowed && !streamPlayer.audioOnly ? (
+        <div className="yt-player-overlay" role="dialog" aria-modal="true" aria-label={streamPlayer.title} onClick={handleStreamClose}>
+          <div className="yt-player-stage" onClick={(e) => e.stopPropagation()}>
+            <HoverClipPlayer
+              key={`${streamPlayer.chatId}-${streamPlayer.messageId}`}
+              telegramClient={telegramClient}
+              chatId={streamPlayer.chatId}
+              messageId={streamPlayer.messageId}
+              fileName={streamPlayer.title}
+              withAudio
+            />
+          </div>
+        </div>
+      ) : (
+        <VideoPlayerModal
+          open={streamPlayer.open}
+          title={streamPlayer.title}
+          streamUrl={streamPlayer.url}
+          audioOnly={streamPlayer.audioOnly}
+          subtitleVttText={streamPlayer.subtitleVttText}
+          playMediaChatId={streamPlayer.chatId}
+          playMediaMessageId={streamPlayer.messageId}
+          enterFullscreen={!streamPlayer.windowed}
+          preparePlayback={preparePlayback}
+          onAutoplayNext={handleAutoplayNext}
+          onClose={handleStreamClose}
+        />
+      )}
     </div>
   );
 };
