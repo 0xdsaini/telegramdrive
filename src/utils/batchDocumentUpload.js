@@ -39,12 +39,13 @@ export async function prepareUploadThumb(file) {
 }
 
 /**
- * Pipelined batch upload: shared MTProto session, optional concurrency, prefetch, deferred metadata.
+ * Pipelined upload queue: shared MTProto session, optional concurrency, prefetch, deferred metadata.
+ * Call `enqueue()` as new files are dropped; call `close()` when no more items will be added.
+ * Optional `onIdle` fires when the queue briefly has nothing pending/in flight; use it to call `close()`.
  *
  * @param {object} params
  * @param {*} params.telegramClient TDLib compat shim (`_gram` = GramJS)
  * @param {number} params.chatId
- * @param {BatchUploadItem[]} params.items
  * @param {number} [params.concurrency]
  * @param {(progress: object) => void} [params.onProgress]
  * @param {(structure: object, opts: object) => Promise<boolean>} [params.saveMetadata]
@@ -53,11 +54,11 @@ export async function prepareUploadThumb(file) {
  * @param {number} [params.metadataFlushEvery] 0 = end only
  * @param {(count: number, total: number) => void} [params.onCount]
  * @param {AbortSignal} [params.signal]
+ * @param {() => void} [params.onIdle]
  */
-export async function runBatchDocumentUpload({
+export function createDocumentUploadQueue({
   telegramClient,
   chatId,
-  items,
   concurrency = DEFAULT_BATCH_CONCURRENCY,
   onProgress,
   saveMetadata,
@@ -66,55 +67,95 @@ export async function runBatchDocumentUpload({
   metadataFlushEvery = DEFAULT_METADATA_FLUSH_EVERY,
   onCount,
   signal,
+  onIdle,
 }) {
   const gram = telegramClient?._gram;
   if (!gram) {
     throw new Error('Telegram MTProto client is not available');
   }
-  if (!items?.length) {
-    return { uploaded: 0, total: 0, errors: [] };
-  }
 
-  throwIfAborted(signal);
-  const session = await createUploadBatchSession(gram);
-  const total = items.length;
-  let uploaded = 0;
-  const errors = [];
+  let closed = false;
   let aborted = false;
-
-  /** @type {Map<number, Promise<{ thumb: File | null, posterBlob?: Blob, buffer: ArrayBuffer | null, thumbBuffer: ArrayBuffer | null }>>} */
-  const prefetchByIndex = new Map();
-
-  const schedulePrefetch = (index) => {
-    if (index < 0 || index >= total || prefetchByIndex.has(index)) {
-      return;
-    }
-    const item = items[index];
-    prefetchByIndex.set(
-      index,
-      (async () => {
-        const [thumbPack, buffer, thumbBuffer] = await Promise.all([
-          prepareUploadThumb(item.file),
-          prefetchFileBuffer(item.file),
-          null,
-        ]);
-        let resolvedThumbBuffer = thumbBuffer;
-        if (thumbPack.thumb) {
-          resolvedThumbBuffer = await prefetchFileBuffer(thumbPack.thumb);
-        }
-        return {
-          ...thumbPack,
-          buffer,
-          thumbBuffer: resolvedThumbBuffer,
-        };
-      })(),
-    );
-  };
+  let idleNotified = false;
+  let totalEnqueued = 0;
+  let uploaded = 0;
+  let activeCount = 0;
+  const errors = [];
+  /** @type {{ item: BatchUploadItem, ordinal: number }[]} */
+  const pending = [];
+  /** @type {((entry: { item: BatchUploadItem, ordinal: number } | null) => void)[]} */
+  const waiters = [];
+  /** @type {Map<BatchUploadItem, Promise<any>>} */
+  const prefetchByItem = new Map();
 
   const prefetchHorizon = Math.max(concurrency, 2) + 1;
-  for (let i = 0; i < Math.min(total, prefetchHorizon); i++) {
-    schedulePrefetch(i);
+
+  const makePrefetch = (item) => (async () => {
+    const [thumbPack, buffer, thumbBuffer] = await Promise.all([
+      prepareUploadThumb(item.file),
+      prefetchFileBuffer(item.file),
+      null,
+    ]);
+    let resolvedThumbBuffer = thumbBuffer;
+    if (thumbPack.thumb) {
+      resolvedThumbBuffer = await prefetchFileBuffer(thumbPack.thumb);
+    }
+    return {
+      ...thumbPack,
+      buffer,
+      thumbBuffer: resolvedThumbBuffer,
+    };
+  })();
+
+  const schedulePrefetch = () => {
+    let scheduled = 0;
+    for (const entry of pending) {
+      if (scheduled >= prefetchHorizon) {
+        break;
+      }
+      if (!prefetchByItem.has(entry.item)) {
+        prefetchByItem.set(entry.item, makePrefetch(entry.item));
+      }
+      scheduled += 1;
+    }
+  };
+
+  const wakeWaiters = () => {
+    while (waiters.length > 0 && pending.length > 0) {
+      const waiter = waiters.shift();
+      waiter(pending.shift());
+    }
+  };
+
+  const takeItem = () => {
+    if (pending.length > 0) {
+      const entry = pending.shift();
+      schedulePrefetch();
+      return Promise.resolve(entry);
+    }
+    if (closed || aborted) {
+      return Promise.resolve(null);
+    }
+    return new Promise((resolve) => {
+      waiters.push(resolve);
+    });
+  };
+
+  const onAbort = () => {
+    aborted = true;
+    pending.length = 0;
+    prefetchByItem.clear();
+    while (waiters.length > 0) {
+      waiters.shift()(null);
+    }
+  };
+  if (signal?.aborted) {
+    aborted = true;
+  } else {
+    signal?.addEventListener('abort', onAbort);
   }
+
+  const sessionPromise = createUploadBatchSession(gram);
 
   let metadataTail = Promise.resolve();
   let structureChain = Promise.resolve();
@@ -142,17 +183,19 @@ export async function runBatchDocumentUpload({
     );
   };
 
-  const uploadOne = async (index) => {
-    throwIfAborted(signal);
-    const item = items[index];
-    schedulePrefetch(index + prefetchHorizon);
+  let session = null;
 
-    const prepared = await (prefetchByIndex.get(index) || Promise.resolve({
+  const uploadOne = async (entry) => {
+    const { item, ordinal } = entry;
+    throwIfAborted(signal);
+
+    const prepared = await (prefetchByItem.get(item) || Promise.resolve({
       thumb: null,
       buffer: null,
       thumbBuffer: null,
     }));
-    prefetchByIndex.delete(index);
+    prefetchByItem.delete(item);
+    schedulePrefetch();
 
     try {
       const message = await sendDocumentMtproto(gram, chatId, item.file, {
@@ -164,8 +207,8 @@ export async function runBatchDocumentUpload({
         onProgress: (p) => {
           onProgress?.({
             ...p,
-            batchIndex: index + 1,
-            batchTotal: total,
+            batchIndex: ordinal,
+            batchTotal: totalEnqueued,
             displayName: item.displayName || item.key,
           });
         },
@@ -200,61 +243,173 @@ export async function runBatchDocumentUpload({
 
       uploaded += 1;
       completedSinceFlush += 1;
-      onCount?.(uploaded, total);
+      onCount?.(uploaded, totalEnqueued);
       maybeFlushMetadata(false);
 
-      return { ok: true, index, messageId: numericId, item };
+      return { ok: true, ordinal, messageId: numericId, item };
     } catch (err) {
       if (isTransferAbortError(err)) {
         aborted = true;
         throw err;
       }
       console.error(`Batch upload failed for ${item.key}:`, err);
-      errors.push({ index, item, error: err });
-      return { ok: false, index, error: err, item };
+      errors.push({ ordinal, item, error: err });
+      return { ok: false, ordinal, error: err, item };
     }
   };
 
-  const worker = async (taskQueue) => {
-    while (taskQueue.length > 0) {
-      throwIfAborted(signal);
+  const checkIdle = () => {
+    if (closed || aborted || idleNotified) {
+      return;
+    }
+    if (pending.length === 0 && activeCount === 0) {
+      idleNotified = true;
+      onIdle?.();
+    }
+  };
+
+  const worker = async () => {
+    while (!aborted) {
+      let entry;
+      try {
+        throwIfAborted(signal);
+        entry = await takeItem();
+      } catch (err) {
+        if (isTransferAbortError(err)) {
+          aborted = true;
+          return;
+        }
+        throw err;
+      }
+      if (!entry || aborted) {
+        return;
+      }
+      activeCount += 1;
+      idleNotified = false;
+      try {
+        await uploadOne(entry);
+      } catch (err) {
+        if (isTransferAbortError(err)) {
+          aborted = true;
+          return;
+        }
+        throw err;
+      } finally {
+        activeCount -= 1;
+      }
+      checkIdle();
+    }
+  };
+
+  const done = (async () => {
+    try {
+      session = await sessionPromise;
+      await Promise.all(
+        Array.from({ length: Math.max(1, concurrency) }, () => worker()),
+      );
+      await metadataTail;
+      await structureChain;
+
       if (aborted) {
-        break;
+        return {
+          uploaded,
+          total: totalEnqueued,
+          errors,
+          aborted: true,
+        };
       }
-      const index = taskQueue.shift();
-      if (index === undefined) {
-        break;
+
+      if (saveMetadata && getStructure) {
+        const finalStructure = getStructure();
+        await saveMetadata(finalStructure, {
+          skipRemoteFetch: false,
+          skipEditReturnDelay: true,
+          uploadSession: session,
+          bulk: true,
+        });
       }
-      await uploadOne(index);
+
+      return { uploaded, total: totalEnqueued, errors, aborted };
+    } catch (err) {
+      if (isTransferAbortError(err)) {
+        aborted = true;
+        return {
+          uploaded,
+          total: totalEnqueued,
+          errors,
+          aborted: true,
+        };
+      }
+      throw err;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      await closeUploadBatchSession(session);
+    }
+  })();
+
+  const enqueue = (items) => {
+    if (closed) {
+      throw new Error('Upload queue is closed');
+    }
+    if (!items?.length) {
+      return;
+    }
+    idleNotified = false;
+    for (const item of items) {
+      totalEnqueued += 1;
+      pending.push({ item, ordinal: totalEnqueued });
+    }
+    schedulePrefetch();
+    wakeWaiters();
+  };
+
+  const close = () => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    while (waiters.length > 0) {
+      waiters.shift()(null);
     }
   };
 
-  const taskQueue = items.map((_, i) => i);
-  const workerCount = Math.min(Math.max(1, concurrency), total);
+  return {
+    enqueue,
+    close,
+    done,
+    isClosed: () => closed,
+  };
+}
 
-  try {
-    await Promise.all(Array.from({ length: workerCount }, () => worker(taskQueue)));
-    await metadataTail;
-    await structureChain;
-
-    if (saveMetadata && getStructure) {
-      const finalStructure = getStructure();
-      await saveMetadata(finalStructure, {
-        skipRemoteFetch: false,
-        skipEditReturnDelay: true,
-        uploadSession: session,
-        bulk: true,
-      });
-    }
-  } catch (err) {
-    if (isTransferAbortError(err)) {
-      aborted = true;
-    } else {
-      throw err;
-    }
-  } finally {
-    await closeUploadBatchSession(session);
+/**
+ * Pipelined batch upload: shared MTProto session, optional concurrency, prefetch, deferred metadata.
+ *
+ * @param {object} params
+ * @param {*} params.telegramClient TDLib compat shim (`_gram` = GramJS)
+ * @param {number} params.chatId
+ * @param {BatchUploadItem[]} params.items
+ * @param {number} [params.concurrency]
+ * @param {(progress: object) => void} [params.onProgress]
+ * @param {(structure: object, opts: object) => Promise<boolean>} [params.saveMetadata]
+ * @param {() => object} [params.getStructure]
+ * @param {(structure: object, item: BatchUploadItem, messageId: number) => object} [params.onUploadSuccess]
+ * @param {number} [params.metadataFlushEvery] 0 = end only
+ * @param {(count: number, total: number) => void} [params.onCount]
+ * @param {AbortSignal} [params.signal]
+ */
+export async function runBatchDocumentUpload(params) {
+  const { items, telegramClient, signal } = params;
+  const gram = telegramClient?._gram;
+  if (!gram) {
+    throw new Error('Telegram MTProto client is not available');
+  }
+  if (!items?.length) {
+    return { uploaded: 0, total: 0, errors: [], aborted: false };
   }
 
-  return { uploaded, total, errors, aborted };
+  throwIfAborted(signal);
+  const queue = createDocumentUploadQueue(params);
+  queue.enqueue(items);
+  queue.close();
+  return queue.done;
 }

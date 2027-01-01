@@ -32,7 +32,7 @@ import {
   formatByteSize,
   TELEGRAM_MAX_FILE_BYTES,
 } from '../../utils/telegramDocumentUpload';
-import { runBatchDocumentUpload } from '../../utils/batchDocumentUpload';
+import { createDocumentUploadQueue } from '../../utils/batchDocumentUpload';
 import {
   displayNameFromUrl,
   sendDocumentFromUrlMtproto,
@@ -204,6 +204,9 @@ const FileExplorer = () => {
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(null);
   const uploadAbortRef = useRef(null);
+  const uploadQueueRef = useRef(null);
+  const uploadQueueStructureRef = useRef(null);
+  const uploadQueueSummaryRef = useRef(null);
   const downloadAbortRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [streamPlayer, setStreamPlayer] = useState({ ...CLOSED_STREAM_PLAYER });
@@ -393,6 +396,170 @@ const FileExplorer = () => {
     clearDownloadedFiles,
     isDryModeEnabled
   } = useContext(TelegramContext);
+
+  const ensureUploadQueue = useCallback((summary) => {
+    const existing = uploadQueueRef.current;
+    if (existing && !existing.isClosed()) {
+      const current = uploadQueueSummaryRef.current;
+      if (
+        summary
+        && current
+        && (current.kind !== summary.kind || current.folderLabel !== summary.folderLabel)
+      ) {
+        uploadQueueSummaryRef.current = { kind: 'mixed' };
+      }
+      return existing;
+    }
+
+    if (!uploadQueueStructureRef.current) {
+      uploadQueueStructureRef.current = fileStructure || createEmptyFileStructure();
+    }
+
+    const uploadAbort = beginUploadAbort();
+    setUploading(true);
+    setUploadProgress(null);
+    uploadQueueSummaryRef.current = summary || { kind: 'files' };
+
+    let queue;
+    try {
+      queue = createDocumentUploadQueue({
+        telegramClient,
+        chatId: selectedChatId,
+        signal: uploadAbort.signal,
+        saveMetadata: (structure, opts) =>
+          window.updateTelegramFileStructure(structure, {
+            ...opts,
+            saveIntent: 'upload',
+          }),
+        getStructure: () => uploadQueueStructureRef.current,
+        onUploadSuccess: (_structure, item, messageId) => {
+          const { targetFolderId } = item.meta || {};
+          if (targetFolderId == null) {
+            console.error(`Missing folder id for ${item.key}`);
+            return;
+          }
+          uploadQueueStructureRef.current = addFileByFolderId(
+            uploadQueueStructureRef.current,
+            targetFolderId,
+            item.key,
+            messageId,
+          );
+          void window.updateTelegramFileStructure(uploadQueueStructureRef.current, {
+            localOnly: true,
+          });
+        },
+        onProgress: (p) => setUploadProgress(p),
+        onCount: (done, total) => {
+          setSuccess(`Uploading ${done}/${total} file(s)...`);
+        },
+        onIdle: () => {
+          queue.close();
+        },
+      });
+    } catch (error) {
+      if (uploadAbortRef.current === uploadAbort) {
+        uploadAbortRef.current = null;
+      }
+      setUploading(false);
+      setUploadProgress(null);
+      throw error;
+    }
+
+    uploadQueueRef.current = queue;
+    queue.done
+      .then(({ uploaded, total, errors, aborted }) => {
+        if (uploadQueueRef.current !== queue) {
+          return;
+        }
+        const doneSummary = uploadQueueSummaryRef.current || { kind: 'files' };
+        if (aborted) {
+          setSuccess(
+            uploaded > 0
+              ? `Upload cancelled (${uploaded}/${total} file(s) already uploaded).`
+              : 'Upload cancelled.',
+          );
+        } else if (errors.length > 0) {
+          const first = errors[0];
+          setError(
+            `Failed to upload ${first.item?.displayName || first.item?.key}: ${
+              first.error?.message || 'Unknown error'
+            }`,
+          );
+        } else if (doneSummary.kind === 'folder' && uploaded === total) {
+          setSuccess(
+            `Uploaded folder ${doneSummary.folderLabel} (${uploaded} file(s)) under ${
+              doneSummary.currentPath === '/' ? 'Home' : doneSummary.currentPath
+            }.`,
+          );
+        } else if (uploaded === total) {
+          setSuccess(`Successfully uploaded ${uploaded} file(s).`);
+        } else if (doneSummary.kind === 'folder' && uploaded > 0) {
+          setSuccess(
+            `Partial upload: ${uploaded}/${total} file(s) in folder ${doneSummary.folderLabel}.`,
+          );
+        } else if (uploaded > 0) {
+          setSuccess(`Partial upload: ${uploaded}/${total} file(s).`);
+        }
+      })
+      .catch((error) => {
+        if (uploadQueueRef.current !== queue) {
+          return;
+        }
+        const doneSummary = uploadQueueSummaryRef.current || { kind: 'files' };
+        if (isTransferAbortError(error)) {
+          setSuccess('Upload cancelled.');
+        } else {
+          console.error('Failed to upload files:', error);
+          setError(
+            `${
+              doneSummary.kind === 'folder' ? 'Failed to upload folder' : 'Failed to upload files'
+            }: ${error.message || 'Unknown error'}`,
+          );
+        }
+      })
+      .finally(() => {
+        if (uploadQueueRef.current === queue) {
+          uploadQueueRef.current = null;
+          uploadQueueSummaryRef.current = null;
+          uploadQueueStructureRef.current = null;
+          if (uploadAbortRef.current === uploadAbort) {
+            uploadAbortRef.current = null;
+          }
+          setUploading(false);
+          setUploadProgress(null);
+        }
+      });
+
+    return queue;
+  }, [
+    beginUploadAbort,
+    fileStructure,
+    selectedChatId,
+    telegramClient,
+  ]);
+
+  const enqueueUploadItems = useCallback((items, summary) => {
+    const existing = uploadQueueRef.current;
+    if (existing && !existing.isClosed()) {
+      const current = uploadQueueSummaryRef.current;
+      if (
+        summary
+        && current
+        && (current.kind !== summary.kind || current.folderLabel !== summary.folderLabel)
+      ) {
+        uploadQueueSummaryRef.current = { kind: 'mixed' };
+      }
+      existing.enqueue(items);
+      return;
+    }
+    if (existing && existing.isClosed()) {
+      const startAfter = () => enqueueUploadItems(items, summary);
+      existing.done.then(startAfter, startAfter);
+      return;
+    }
+    const queue = ensureUploadQueue(summary);
+    queue.enqueue(items);
+  }, [ensureUploadQueue]);
 
   useEffect(() => {
     if (!selectedChatId || !currentFolder?.files?.length) {
@@ -1237,7 +1404,13 @@ const FileExplorer = () => {
       return;
     }
 
-    const plan = planFolderUpload(fileStructure, currentPath, filesToUpload);
+    const existingQueue = uploadQueueRef.current;
+    const hasActiveUpload = Boolean(existingQueue && !existingQueue.isClosed());
+    const baseStructure = existingQueue
+      ? (uploadQueueStructureRef.current || fileStructure)
+      : (fileStructure || uploadQueueStructureRef.current || createEmptyFileStructure());
+
+    const plan = planFolderUpload(baseStructure, currentPath, filesToUpload);
     if (!plan.ok) {
       if (plan.reason === 'oversized' && plan.oversized?.length) {
         const detail = plan.oversized
@@ -1263,97 +1436,52 @@ const FileExplorer = () => {
       }
     }
 
-    setError(null);
-    setSuccess(null);
-    setUploading(true);
-    const uploadAbort = beginUploadAbort();
-
-    let workingStructure = plan.structureWithFolders;
     const folderLabel =
       plan.resolvedRootName !== plan.originalRootName
         ? `"${plan.originalRootName}" as "${plan.resolvedRootName}"`
         : `"${plan.resolvedRootName}"`;
 
-    try {
-      const batchItems = plan.entries
-        .filter((entry) => entry.file.size > 0)
-        .map((entry) => ({
-          file: entry.file,
-          key: entry.filename,
-          displayName: entry.filename,
-          meta: { targetFolderId: entry.targetFolderId },
-        }));
+    const batchItems = plan.entries
+      .filter((entry) => entry.file.size > 0)
+      .map((entry) => ({
+        file: entry.file,
+        key: entry.filename,
+        displayName: entry.filename,
+        meta: { targetFolderId: entry.targetFolderId },
+      }));
 
-      const emptyCount = plan.entries.length - batchItems.length;
+    const emptyCount = plan.entries.length - batchItems.length;
+    if (batchItems.length === 0) {
+      setError('No files to upload in this folder.');
+      if (!existingQueue) {
+        setUploading(false);
+        setUploadProgress(null);
+      }
+      return;
+    }
+
+    try {
+      if (!hasActiveUpload) {
+        setError(null);
+        setSuccess(null);
+      } else {
+        setError(null);
+      }
       if (emptyCount > 0) {
         setError(`Skipped ${emptyCount} empty file(s) in folder.`);
       }
-      if (batchItems.length === 0) {
-        setError('No files to upload in this folder.');
-        setUploading(false);
-        setUploadProgress(null);
-        if (uploadAbortRef.current === uploadAbort) {
-          uploadAbortRef.current = null;
-        }
-        return;
-      }
-
       setSuccess(
         `Preparing folder ${folderLabel} (${batchItems.length} file(s)) for pipelined upload...`,
       );
-      await window.updateTelegramFileStructure(workingStructure, { localOnly: true });
 
-      const { uploaded, total, errors, aborted } = await runBatchDocumentUpload({
-        telegramClient,
-        chatId: selectedChatId,
-        items: batchItems,
-        signal: uploadAbort.signal,
-        saveMetadata: (structure, opts) =>
-          window.updateTelegramFileStructure(structure, {
-            ...opts,
-            saveIntent: 'upload',
-          }),
-        getStructure: () => workingStructure,
-        onUploadSuccess: (_structure, item, messageId) => {
-          const { targetFolderId } = item.meta || {};
-          if (targetFolderId == null) {
-            console.error(`Missing folder id for ${item.key}`);
-            return;
-          }
-          workingStructure = addFileByFolderId(
-            workingStructure,
-            targetFolderId,
-            item.key,
-            messageId,
-          );
-          void window.updateTelegramFileStructure(workingStructure, { localOnly: true });
-        },
-        onProgress: (p) => setUploadProgress(p),
-        onCount: (done, batchTotal) => {
-          setSuccess(`Uploading ${done}/${batchTotal} file(s)...`);
-        },
+      uploadQueueStructureRef.current = plan.structureWithFolders;
+      void window.updateTelegramFileStructure(plan.structureWithFolders, { localOnly: true });
+
+      enqueueUploadItems(batchItems, {
+        kind: 'folder',
+        folderLabel,
+        currentPath,
       });
-
-      if (aborted) {
-        setSuccess(
-          uploaded > 0
-            ? `Upload cancelled (${uploaded}/${total} file(s) already uploaded).`
-            : 'Upload cancelled.',
-        );
-      } else if (errors.length > 0) {
-        const first = errors[0];
-        setError(
-          `Failed to upload ${first.item?.displayName || first.item?.key}: ${
-            first.error?.message || 'Unknown error'
-          }`,
-        );
-      } else if (uploaded === total) {
-        setSuccess(
-          `Uploaded folder ${folderLabel} (${uploaded} file(s)) under ${currentPath === '/' ? 'Home' : currentPath}.`,
-        );
-      } else if (uploaded > 0) {
-        setSuccess(`Partial upload: ${uploaded}/${total} file(s) in folder ${folderLabel}.`);
-      }
     } catch (error) {
       if (isTransferAbortError(error)) {
         setSuccess('Upload cancelled.');
@@ -1361,17 +1489,10 @@ const FileExplorer = () => {
         console.error('Failed to upload folder:', error);
         setError(`Failed to upload folder: ${error.message || 'Unknown error'}`);
       }
-    } finally {
-      setUploading(false);
-      setUploadProgress(null);
-      if (uploadAbortRef.current === uploadAbort) {
-        uploadAbortRef.current = null;
-      }
     }
   };
   
   const uploadFiles = async (filesToUpload) => {
-    let uploadAbort = null;
     try {
       if (!isConnected || !telegramClient) {
         setError('Not connected to Telegram. Please authenticate first.');
@@ -1389,22 +1510,24 @@ const FileExplorer = () => {
         setError('File upload system is not properly initialized. Please refresh the page and try again.');
         return;
       }
-      
-      setError(null);
-      setSuccess(null);
-      setUploading(true);
-      uploadAbort = beginUploadAbort();
-      let workingStructure = fileStructure;
+
+      const existingQueue = uploadQueueRef.current;
+      const hasActiveUpload = Boolean(existingQueue && !existingQueue.isClosed());
+      const baseStructure = existingQueue
+        ? (uploadQueueStructureRef.current || fileStructure)
+        : (fileStructure || uploadQueueStructureRef.current || createEmptyFileStructure());
+      const folderExists = findFolderByPath(baseStructure, currentPath);
+      if (!folderExists) {
+        setError(`Folder not found: ${currentPath}`);
+        return;
+      }
 
       const batchItems = [];
       for (const file of filesToUpload) {
-        const folderExists = findFolderByPath(workingStructure, currentPath);
-        if (folderExists) {
-          const fileExists = folderExists.files.some((f) => f.filename === file.name);
-          if (fileExists) {
-            if (!window.confirm(`File ${file.name} already exists. Do you want to replace it?`)) {
-              continue;
-            }
+        const fileExists = folderExists.files.some((f) => f.filename === file.name);
+        if (fileExists) {
+          if (!window.confirm(`File ${file.name} already exists. Do you want to replace it?`)) {
+            continue;
           }
         }
 
@@ -1424,66 +1547,33 @@ const FileExplorer = () => {
           file,
           key: file.name,
           displayName: file.name,
+          meta: { targetFolderId: folderExists.id },
         });
       }
 
       if (batchItems.length === 0) {
-        setUploading(false);
-        if (uploadAbortRef.current === uploadAbort) {
-          uploadAbortRef.current = null;
+        if (!existingQueue) {
+          setUploading(false);
+          setUploadProgress(null);
         }
         return;
       }
 
-      const { uploaded, total, errors, aborted } = await runBatchDocumentUpload({
-        telegramClient,
-        chatId: selectedChatId,
-        items: batchItems,
-        signal: uploadAbort.signal,
-        saveMetadata: (structure, opts) =>
-          window.updateTelegramFileStructure(structure, {
-            ...opts,
-            saveIntent: 'upload',
-          }),
-        getStructure: () => workingStructure,
-        onUploadSuccess: (_structure, item, messageId) => {
-          workingStructure = addFile(workingStructure, currentPath, item.key, messageId);
-          void window.updateTelegramFileStructure(workingStructure, { localOnly: true });
-        },
-        onProgress: (p) => setUploadProgress(p),
-        onCount: (done, batchTotal) => {
-          setSuccess(`Uploading ${done}/${batchTotal} file(s)...`);
-        },
-      });
-
-      if (aborted) {
-        setSuccess(
-          uploaded > 0
-            ? `Upload cancelled (${uploaded}/${total} file(s) already uploaded).`
-            : 'Upload cancelled.',
-        );
-      } else if (errors.length > 0) {
-        const first = errors[0];
-        setError(
-          `Failed to upload ${first.item?.displayName || first.item?.key}: ${
-            first.error?.message || 'Unknown error'
-          }`,
-        );
-      } else if (uploaded === total) {
-        setSuccess(`Successfully uploaded ${uploaded} file(s).`);
+      if (!existingQueue) {
+        setError(null);
+        setSuccess(null);
+      } else {
+        setError(null);
       }
+
+      uploadQueueStructureRef.current = baseStructure;
+      enqueueUploadItems(batchItems, { kind: 'files' });
     } catch (error) {
       if (isTransferAbortError(error)) {
         setSuccess('Upload cancelled.');
       } else {
         console.error('Failed to upload files:', error);
-        setError('Failed to upload files: ' + error.message);
-      }
-    } finally {
-      setUploading(false);
-      setUploadProgress(null);
-      if (uploadAbort && uploadAbortRef.current === uploadAbort) {
-        uploadAbortRef.current = null;
+        setError('Failed to upload files: ' + (error.message || 'Unknown error'));
       }
     }
   };
