@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { FaSyncAlt } from 'react-icons/fa';
 import { resolveTelegramFile } from '../../utils/telegramFileResolver';
 import { getStreamUrl } from '../../utils/streamUrl';
 import { mimeTypeFromFileName } from '../../utils/mimeTypes';
 import { prepareForStreaming, toggleStreamInUse } from '../../utils/streamBridge';
 import { streamDebug, streamDebugError } from '../../utils/streamDebug';
 import {
+  HOVER_START_PCTS,
   getHoverClipWindows,
   nextHoverClipIndex,
+  nextHoverStartPct,
 } from '../../utils/hoverClipSchedule';
 
 const HOVER_INTENT_MS = 300;
@@ -18,6 +21,8 @@ const CYCLE_END_PAUSE_MS = 1000;
 
 // Only one preview may run at a time; starting a new one stops the previous.
 let stopActivePreview = null;
+// Selected starting anchor; changed only by the refresh button.
+let selectedStartPct = HOVER_START_PCTS[0];
 
 /**
  * Hover preview: plays 3 s clips of the video, one after another, at the positions set in src/utils/hoverClipSchedule.js.
@@ -34,6 +39,9 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
   const layerRefA = useRef(null);
   const layerRefB = useRef(null);
   const [front, setFront] = useState(0);
+  const [anchorPct, setAnchorPct] = useState(selectedStartPct);
+  const [refreshVisible, setRefreshVisible] = useState(true);
+  const skipIntentRef = useRef(false);
   // A layer is shown only after it has actually played a frame; until then the thumbnail stays.
   const [visible, setVisible] = useState([false, false]);
 
@@ -72,7 +80,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
 
     const onMetadata = () => {
       if (disposed || windows.length) return;
-      windows = getHoverClipWindows(layers[0].duration);
+      windows = getHoverClipWindows(layers[0].duration, { anchorPct });
       if (windows.length === 0) return;
       pendingPlay = 0;
       prepareLayer(0, 0);
@@ -150,7 +158,7 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
     });
     layers[0].addEventListener('loadedmetadata', onMetadata);
 
-    startTimer = setTimeout(async () => {
+    const startStream = async () => {
       try {
         const resolved = await resolveTelegramFile(telegramClient, chatId, fileName, messageId);
         if (disposed) return;
@@ -174,7 +182,13 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
         // Best-effort: the poster stays visible.
         if (!disposed) streamDebugError('hover-clip', 'preview failed', error);
       }
-    }, HOVER_INTENT_MS);
+    };
+
+    const startDelay = skipIntentRef.current ? 0 : HOVER_INTENT_MS;
+    skipIntentRef.current = false;
+    startTimer = setTimeout(() => {
+      void startStream();
+    }, startDelay);
 
     const stop = () => {
       if (disposed) return;
@@ -202,7 +216,19 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
       if (stopActivePreview === stop) stopActivePreview = null;
       stop();
     };
-  }, [telegramClient, chatId, messageId, fileName]);
+  }, [telegramClient, chatId, messageId, fileName, anchorPct]);
+
+  const handleNextStart = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    skipIntentRef.current = true;
+    const next = nextHoverStartPct(anchorPct);
+    selectedStartPct = next;
+    setAnchorPct(next);
+    if (next === HOVER_START_PCTS[HOVER_START_PCTS.length - 1]) {
+      setRefreshVisible(false);
+    }
+  };
 
   const layerClass = (i) =>
     [
@@ -217,6 +243,16 @@ const HoverClipPlayer = ({ telegramClient, chatId, messageId, fileName }) => {
     <>
       <video ref={layerRefA} className={layerClass(0)} muted playsInline preload="none" aria-hidden />
       <video ref={layerRefB} className={layerClass(1)} muted playsInline preload="none" aria-hidden />
+      {refreshVisible && (
+        <button
+          type="button"
+          className="video-hover-clip-refresh"
+          onClick={handleNextStart}
+          aria-label="Restart preview at next start point"
+        >
+          <FaSyncAlt aria-hidden />
+        </button>
+      )}
     </>
   );
 };
